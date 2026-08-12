@@ -62,6 +62,41 @@ class TriggerTests(unittest.TestCase):
         )
         self.assertFalse(result.should_reply)
 
+    def test_russian_question_word_triggers(self) -> None:
+        for text in [
+            "где ты была",
+            "почему так вышло",
+            "какой аниме посоветуешь",
+            "когда пойдем гулять",
+            "зачем это нужно",
+            "сколько это стоит",
+            "можно спросить",
+            "подскажи что нибудь",
+            "а тебе что нравится",
+        ]:
+            with self.subTest(text=text):
+                result = evaluate_trigger(
+                    self._message(text),
+                    bot_name="Alice,Алиса",
+                    bot_id=42,
+                    bot_username="alicebot",
+                    special_user_id=None,
+                    random_reply_probability=0.0,
+                )
+                self.assertTrue(result.should_reply, text)
+                self.assertEqual(result.reason, "response_expected", text)
+
+    def test_compound_word_is_not_a_question(self) -> None:
+        result = evaluate_trigger(
+            self._message("что-то случилось"),
+            bot_name="Alice,Алиса",
+            bot_id=42,
+            bot_username="alicebot",
+            special_user_id=None,
+            random_reply_probability=0.0,
+        )
+        self.assertFalse(result.should_reply)
+
     def test_fuzzy_name_typo_triggers(self) -> None:
         result = evaluate_trigger(
             self._message("Alise, где ты?"),

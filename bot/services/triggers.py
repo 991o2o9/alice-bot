@@ -27,7 +27,30 @@ QUESTION_PATTERNS = (
     r"\bкак думаешь\b",
     r"\bкто знает\b",
     r"\bкак вам\b",
-    r"\bкак вам\b",
+    r"\bчто нравится\b",
+    r"\bчто скажешь\b",
+    r"\bкак тебе\b",
+    r"\bкто хочет\b",
+    r"\bсколько стоит\b",
+    r"\bесть ли\b",
+    r"\bнравится ли\b",
+)
+
+# Question words that signal a question when they open the message (or follow
+# a light filler/pronoun prefix like "а тебе что...").
+_QUESTION_WORD = (
+    r"что|кто|как|где|куда|откуда|когда|почему|зачем|какой|какая|какое|"
+    r"какие|каких|каким|какую|сколько|чей|чья|чьё|чьи|кому|кем|который|"
+    r"которая|которое|которые|подскажи|посоветуй|посоветуешь|поможешь|"
+    r"помоги|можно|what|where|when|why|who|how|which"
+)
+
+_LEADING_QUESTION_RE = re.compile(
+    r"^\s*"
+    r"(?:(?:а|и|ну|так|вот|вообще|короче|кстати|слушай|слышь)\s*,?\s*)?"
+    r"(?:(?:ты|вы|тебе|вам|мне|нам|мы|у\s+тебя|у\s+вас)\s*,?\s*)?"
+    rf"\b(?:{_QUESTION_WORD})\b(?!-)",
+    re.IGNORECASE,
 )
 
 
@@ -113,7 +136,11 @@ def _is_bot_mentioned(message: Message, bot_id: int, bot_username: str | None) -
 
 def _expects_response(text: str) -> bool:
     lowered = text.lower()
-    return any(re.search(pattern, lowered) for pattern in QUESTION_PATTERNS)
+    if any(re.search(pattern, lowered) for pattern in QUESTION_PATTERNS):
+        return True
+    # A message that opens with a question word (with an optional filler /
+    # pronoun prefix) is treated as a direct question, e.g. "а тебе что нравится".
+    return bool(_LEADING_QUESTION_RE.match(lowered))
 
 
 def evaluate_trigger(
