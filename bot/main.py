@@ -16,6 +16,7 @@ from bot.middlewares.memory import MemoryMiddleware
 from bot.services.cooldown import init_cooldown
 from bot.services.llm import get_llm, init_llm
 from bot.services.memory import init_memory
+from bot.services.proactive import get_proactive, init_proactive
 from bot.services.prompts import init_prompts
 from bot.services.relationship import init_relationship
 from bot.services.response import init_response
@@ -36,9 +37,12 @@ async def on_startup(bot: Bot) -> None:
     llm = init_llm(settings)
     init_vision(settings)
     response = init_response(settings, memory, relationship, cooldown, llm)
+    proactive = init_proactive(settings, memory, relationship, llm)
 
     me = await bot.get_me()
     await response.bind_bot_identity(me.id, me.username)
+    proactive.bind_bot_id(me.id)
+    proactive.start(bot)
 
     stored_name = await relationship.get_bot_name()
     logger.info("Bot authenticated as @%s (id=%s)", me.username, me.id)
@@ -56,6 +60,7 @@ async def on_startup(bot: Bot) -> None:
 
 async def on_shutdown(bot: Bot) -> None:
     logger.info("Shutting down…")
+    await get_proactive().stop()
     await get_llm().close()
     await get_vision().close()
     await close_db()

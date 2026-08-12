@@ -67,11 +67,23 @@ class PromptService:
         stage: int | None = None,
         extra_context: str | None = None,
         language: str = "auto",
+        interests: str | None = None,
+        persona_notes: str | None = None,
     ) -> AssembledPrompt:
         language_line = LANGUAGE_DIRECTIVES.get(
             language, LANGUAGE_DIRECTIVES["auto"]
         )
-        parts = [self.get_base_prompt().replace("{LANGUAGE}", language_line)]
+        interests_line = (
+            f"- Interests: you're genuinely into {interests.strip()} — "
+            "happy to bring these up or ask about them when it fits naturally, "
+            "without forcing it into every message."
+            if interests and interests.strip()
+            else ""
+        )
+        base = self.get_base_prompt()
+        base = base.replace("{LANGUAGE}", language_line)
+        base = base.replace("{INTERESTS}", interests_line)
+        parts = [base]
 
         if mode == "stage" and stage is not None:
             parts.append(self.get_stage_prompt(stage))
@@ -79,6 +91,9 @@ class PromptService:
             parts.append(self.get_friendly_prompt())
         else:
             raise ValueError(f"Unknown prompt mode: {mode}")
+
+        if persona_notes and persona_notes.strip():
+            parts.append(f"\n## Personal quirks\n{persona_notes.strip()}")
 
         if extra_context:
             parts.append(f"\n## Additional context\n{extra_context.strip()}")

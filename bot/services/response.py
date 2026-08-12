@@ -194,6 +194,9 @@ class ResponseService:
             mode=selection.prompt.mode,
             stage=selection.stage if selection.is_special_user else None,
             extra_context=extra_context,
+            language=await self._relationship.get_language(),
+            interests=await self._relationship.get_bot_interests(),
+            persona_notes=await self._relationship.get_bot_persona_notes(),
         )
         history = await self._build_history(message.chat.id)
 

@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 BOT_NAME_SETTING_KEY = "bot_name"
 BOT_LANGUAGE_SETTING_KEY = "bot_language"
 MUTED_CHATS_SETTING_KEY = "muted_chats"
+BOT_INTERESTS_SETTING_KEY = "bot_interests"
+BOT_PERSONA_NOTES_SETTING_KEY = "bot_persona_notes"
 
 LANGUAGE_CODES = ("auto", "ru", "en")
 
@@ -110,6 +112,26 @@ class RelationshipService:
         logger.info("Bot language set to %r", normalized)
         return normalized
 
+    async def get_bot_interests(self) -> str:
+        stored = await self._db.get_setting(BOT_INTERESTS_SETTING_KEY)
+        return (stored or self._settings.bot_interests).strip()
+
+    async def set_bot_interests(self, interests: str) -> str:
+        cleaned = interests.strip()
+        await self._db.set_setting(BOT_INTERESTS_SETTING_KEY, cleaned)
+        logger.info("Bot interests updated to %r", cleaned)
+        return cleaned
+
+    async def get_bot_persona_notes(self) -> str:
+        stored = await self._db.get_setting(BOT_PERSONA_NOTES_SETTING_KEY)
+        return (stored or "").strip()
+
+    async def set_bot_persona_notes(self, notes: str) -> str:
+        cleaned = notes.strip()
+        await self._db.set_setting(BOT_PERSONA_NOTES_SETTING_KEY, cleaned)
+        logger.info("Bot persona notes updated to %r", cleaned)
+        return cleaned
+
     async def get_muted_chats(self) -> set[int]:
         stored = await self._db.get_setting(MUTED_CHATS_SETTING_KEY)
         if not stored:
@@ -198,6 +220,8 @@ class RelationshipService:
     ) -> PromptSelection:
         state = await self.get_state()
         is_special = state.special_user_id == user_id
+        interests = await self.get_bot_interests()
+        persona_notes = await self.get_bot_persona_notes()
 
         if is_special:
             assembled = self.prompts.assemble_system_prompt(
@@ -205,12 +229,16 @@ class RelationshipService:
                 stage=state.stage,
                 extra_context=extra_context,
                 language=language,
+                interests=interests,
+                persona_notes=persona_notes,
             )
         else:
             assembled = self.prompts.assemble_system_prompt(
                 mode="friendly",
                 extra_context=extra_context,
                 language=language,
+                interests=interests,
+                persona_notes=persona_notes,
             )
 
         return PromptSelection(

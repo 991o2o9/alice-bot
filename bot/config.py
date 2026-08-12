@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     bot_name: str = Field(default="Alice,Алиса", alias="BOT_NAME")
     # Bot reply language: "auto" (match writer's language), "ru", or "en".
     bot_language: str = Field(default="auto", alias="BOT_LANGUAGE")
+    # Default interests seed (overridable at runtime via /set_prompt).
+    bot_interests: str = Field(default="", alias="BOT_INTERESTS")
 
     # Ollama
     ollama_base_url: str = Field(
@@ -63,6 +65,34 @@ class Settings(BaseSettings):
         default=300, alias="ACTIVE_CHAT_WINDOW_SECONDS"
     )
     active_chat_min_messages: int = Field(default=3, alias="ACTIVE_CHAT_MIN_MESSAGES")
+
+    # Proactive messaging — bot can speak up without being triggered (Phase 8)
+    proactive_enabled: bool = Field(default=False, alias="PROACTIVE_ENABLED")
+    proactive_check_interval_seconds: int = Field(
+        default=600, alias="PROACTIVE_CHECK_INTERVAL_SECONDS"
+    )
+    # Chance per check, per active chat, that the bot interjects with a
+    # topic/question of its own (drawn from its interests).
+    proactive_active_chance: float = Field(
+        default=0.03, alias="PROACTIVE_ACTIVE_CHANCE"
+    )
+    # A chat is "silent" once it's been this long without any message.
+    proactive_silence_timeout_seconds: int = Field(
+        default=21600, alias="PROACTIVE_SILENCE_TIMEOUT_SECONDS"
+    )
+    # Chance per check, per silent chat, that the bot revives it unprompted.
+    proactive_silence_chance: float = Field(
+        default=0.1, alias="PROACTIVE_SILENCE_CHANCE"
+    )
+    # Minimum seconds between any two proactive (unprompted) messages in a chat.
+    proactive_cooldown_seconds: float = Field(
+        default=3600.0, alias="PROACTIVE_COOLDOWN_SECONDS"
+    )
+    # Chance per check that the bot personally mentions the special user,
+    # scaled by (stage + 1) — rare at stage 0, more frequent by stage 4.
+    proactive_special_mention_base_chance: float = Field(
+        default=0.01, alias="PROACTIVE_SPECIAL_MENTION_BASE_CHANCE"
+    )
 
     @field_validator("bot_token")
     @classmethod
@@ -153,6 +183,47 @@ class Settings(BaseSettings):
             raise ValueError("ACTIVE_CHAT_MIN_MESSAGES must be >= 0")
         return value
 
+    @field_validator("proactive_enabled", mode="before")
+    @classmethod
+    def parse_proactive_enabled(cls, value: object) -> bool:
+        if isinstance(value, bool):
+            return value
+        if value in (None, ""):
+            return False
+        return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+    @field_validator("proactive_check_interval_seconds")
+    @classmethod
+    def validate_proactive_check_interval(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("PROACTIVE_CHECK_INTERVAL_SECONDS must be greater than 0")
+        return value
+
+    @field_validator(
+        "proactive_active_chance",
+        "proactive_silence_chance",
+        "proactive_special_mention_base_chance",
+    )
+    @classmethod
+    def validate_proactive_chance(cls, value: float) -> float:
+        if not 0.0 <= value <= 1.0:
+            raise ValueError("Proactive chance settings must be between 0.0 and 1.0")
+        return value
+
+    @field_validator("proactive_silence_timeout_seconds")
+    @classmethod
+    def validate_proactive_silence_timeout(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("PROACTIVE_SILENCE_TIMEOUT_SECONDS must be greater than 0")
+        return value
+
+    @field_validator("proactive_cooldown_seconds")
+    @classmethod
+    def validate_proactive_cooldown(cls, value: float) -> float:
+        if value < 0:
+            raise ValueError("PROACTIVE_COOLDOWN_SECONDS must be >= 0")
+        return value
+
     @field_validator("bot_language")
     @classmethod
     def validate_bot_language(cls, value: str) -> str:
@@ -201,6 +272,13 @@ class Settings(BaseSettings):
             "debug_triggers": self.debug_triggers,
             "active_chat_window_seconds": self.active_chat_window_seconds,
             "active_chat_min_messages": self.active_chat_min_messages,
+            "proactive_enabled": self.proactive_enabled,
+            "proactive_check_interval_seconds": self.proactive_check_interval_seconds,
+            "proactive_active_chance": self.proactive_active_chance,
+            "proactive_silence_timeout_seconds": self.proactive_silence_timeout_seconds,
+            "proactive_silence_chance": self.proactive_silence_chance,
+            "proactive_cooldown_seconds": self.proactive_cooldown_seconds,
+            "proactive_special_mention_base_chance": self.proactive_special_mention_base_chance,
         }
 
 

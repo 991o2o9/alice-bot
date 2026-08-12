@@ -62,6 +62,25 @@ class PromptRelationshipTests(unittest.IsolatedAsyncioTestCase):
         selection = await self.relationship.get_prompt_for_user(111, language="auto")
         self.assertIn("match the language the user writes in", selection.prompt.system_prompt)
 
+    async def test_interests_included_when_set(self) -> None:
+        await self.relationship.set_bot_interests("покемоны, аниме")
+        selection = await self.relationship.get_prompt_for_user(111)
+        self.assertIn("покемоны, аниме", selection.prompt.system_prompt)
+
+    async def test_interests_omitted_when_unset(self) -> None:
+        selection = await self.relationship.get_prompt_for_user(111)
+        self.assertNotIn("genuinely into", selection.prompt.system_prompt)
+
+    async def test_persona_notes_included_when_set(self) -> None:
+        await self.relationship.set_bot_persona_notes("не любит когда пишут капсом")
+        selection = await self.relationship.get_prompt_for_user(111)
+        self.assertIn("Personal quirks", selection.prompt.system_prompt)
+        self.assertIn("не любит когда пишут капсом", selection.prompt.system_prompt)
+
+    async def test_set_bot_interests_persists(self) -> None:
+        await self.relationship.set_bot_interests("музыка")
+        self.assertEqual(await self.relationship.get_bot_interests(), "музыка")
+
 
 if __name__ == "__main__":
     unittest.main()

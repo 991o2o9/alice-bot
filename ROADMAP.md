@@ -2,7 +2,7 @@
 
 > **Last updated:** August 12, 2026  
 > **Specification:** [alice.md](alice.md)  
-> **Status:** Phase 6 complete — ready for Phase 7 (optional)
+> **Status:** Phases 0–6 and 8 complete — Phase 7 (optional) remains
 
 This document is the primary development plan for Alice Bot. Each phase includes concrete tasks, affected modules, dependencies, and Definition of Done (DoD) criteria. Use the checkboxes to track progress as work is completed.
 
@@ -556,6 +556,35 @@ Alice is a **Telegram group companion bot** powered by a **local LLM (Ollama)** 
 
 ---
 
+### Phase 8: Persona & Proactive Messaging
+
+**Goal:** Make Alice feel like a real group member rather than a reactive assistant — an owner-configurable persona (interests, tone quirks) and the ability to speak up unprompted, including personal, mention-based messages to the special user.
+
+**Depends on:** Phases 0–6 (feature-complete bot).
+
+#### Tasks
+
+- [x] `/set_prompt` guided FSM flow (owner, private chat) to set free-text interests and optional persona/tone notes, stored in `bot_settings`
+- [x] Weave interests/persona notes into every assembled system prompt (`{INTERESTS}` placeholder in `base.txt` + `## Personal quirks` block)
+- [x] Humanization instructions in `base.txt` (casual imperfect texting, occasional natural typos, less assistant-like phrasing) — prompt-only, no text post-processing
+- [x] `ProactiveService` background loop: unprompted topic interjection in active chats, reviving silent chats, and rare stage-scaled personal messages to the special user with an HTML `tg://user?id=` mention
+- [x] `PROACTIVE_*` settings (interval, chances, cooldown, silence timeout) — disabled by default via `PROACTIVE_ENABLED`
+
+#### Files / modules
+
+| Action | Path |
+|--------|------|
+| Modify | `bot/config.py`, `.env.example`, `bot/services/relationship.py`, `bot/services/prompts.py`, `bot/prompts/base.txt`, `bot/handlers/commands.py`, `bot/services/response.py`, `bot/main.py` |
+| Create | `bot/services/proactive.py` |
+
+#### Definition of Done
+
+- [x] Owner can set/view interests and persona notes via `/set_prompt` without touching code
+- [x] Normal replies reflect configured interests/persona when set
+- [ ] Proactive messaging validated against a live Ollama + real Telegram group (no live group available in this environment — logic covered by manual/unit review only)
+
+---
+
 ## Recommended Implementation Order
 
 Execute phases **sequentially**. Do not skip ahead — each phase builds on the previous one.
@@ -681,6 +710,7 @@ Commands from [alice.md](alice.md) — all owner-only, private chat:
 | `/stats` | Phase 6 | ✅ Implemented |
 | `/mute` / `/unmute` | Phase 6 | ✅ Implemented |
 | `/help` | Phase 6 | ✅ Implemented |
+| `/set_prompt` | Phase 8 | ✅ Implemented |
 
 ---
 
@@ -707,12 +737,13 @@ Commands from [alice.md](alice.md) — all owner-only, private chat:
 | 5 | Media Understanding | `[x]` Complete |
 | 6 | Polish & Owner UX | `[x]` Complete (real-group testing and cooldown tuning deferred — no live Telegram group available here) |
 | 7 | Production (optional) | `[ ]` Not started |
+| 8 | Persona & Proactive Messaging | `[x]` Complete (live proactive-messaging validation against a real group deferred — no live Telegram group available here) |
 
 ### Quick stats
 
-- **Total phases:** 8 (including skeleton)
-- **Phases complete:** 8 (skeleton + Phases 0–6)
-- **Estimated core path:** Phases 0 → 6 (Phase 7 optional)
+- **Total phases:** 9 (including skeleton)
+- **Phases complete:** 9 (skeleton + Phases 0–6, 8)
+- **Estimated core path:** Phases 0 → 6 → 8 (Phase 7 optional)
 
 ---
 
