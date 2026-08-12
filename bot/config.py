@@ -55,6 +55,12 @@ class Settings(BaseSettings):
     )
     debug_triggers: bool = Field(default=False, alias="DEBUG_TRIGGERS")
 
+    # Active-chat gating for random interjections (Phase 6+)
+    active_chat_window_seconds: int = Field(
+        default=300, alias="ACTIVE_CHAT_WINDOW_SECONDS"
+    )
+    active_chat_min_messages: int = Field(default=3, alias="ACTIVE_CHAT_MIN_MESSAGES")
+
     @field_validator("bot_token")
     @classmethod
     def validate_bot_token(cls, value: str) -> str:
@@ -130,6 +136,20 @@ class Settings(BaseSettings):
             raise ValueError("RANDOM_REPLY_PROBABILITY must be between 0.0 and 1.0")
         return value
 
+    @field_validator("active_chat_window_seconds")
+    @classmethod
+    def validate_active_chat_window(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("ACTIVE_CHAT_WINDOW_SECONDS must be greater than 0")
+        return value
+
+    @field_validator("active_chat_min_messages")
+    @classmethod
+    def validate_active_chat_min_messages(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("ACTIVE_CHAT_MIN_MESSAGES must be >= 0")
+        return value
+
     @field_validator("debug_triggers", mode="before")
     @classmethod
     def parse_debug_triggers(cls, value: object) -> bool:
@@ -167,6 +187,8 @@ class Settings(BaseSettings):
             "reply_cooldown_seconds": self.reply_cooldown_seconds,
             "random_reply_probability": self.random_reply_probability,
             "debug_triggers": self.debug_triggers,
+            "active_chat_window_seconds": self.active_chat_window_seconds,
+            "active_chat_min_messages": self.active_chat_min_messages,
         }
 
 

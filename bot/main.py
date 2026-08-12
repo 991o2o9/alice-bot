@@ -19,12 +19,14 @@ from bot.services.memory import init_memory
 from bot.services.prompts import init_prompts
 from bot.services.relationship import init_relationship
 from bot.services.response import init_response
+from bot.services.stats import mark_start
 from bot.services.vision import get_vision, init_vision
 
 logger = logging.getLogger(__name__)
 
 
 async def on_startup(bot: Bot) -> None:
+    mark_start()
     settings.ensure_data_dir()
     db = await init_db(settings.database_path)
     prompts = init_prompts()
@@ -74,8 +76,8 @@ def _register_private_fallback(dp: Dispatcher) -> None:
             and message.from_user.id == settings.owner_id
         ):
             await message.answer(
-                "Owner chat is for commands only for now. "
-                "Group conversation support arrives in Phase 4."
+                "Owner chat is for commands only. "
+                "Add me to a group to chat — see /help for the command list."
             )
         logger.debug(
             "Ignored private non-command message from user %s",
