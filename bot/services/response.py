@@ -1,18 +1,24 @@
-"""Message response pipeline (LLM integration in Phase 4)."""
+"""Message response pipeline — trigger evaluation, memory, prompts, and LLM."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from aiogram.types import Message
 
 from bot.config import Settings
 from bot.services.cooldown import CooldownService
+from bot.services.llm import ChatMessage, LLMError, LLMService
 from bot.services.memory import MemoryService
+from bot.services.prompts import get_prompts
 from bot.services.relationship import RelationshipService
 from bot.services.triggers import TriggerResult, evaluate_trigger
 
 logger = logging.getLogger(__name__)
+
+MAX_REPLY_CHARS = 3500
+HISTORY_MESSAGES_FOR_FACTS = 10
 
 
 class ResponseService:
@@ -22,13 +28,16 @@ class ResponseService:
         memory: MemoryService,
         relationship: RelationshipService,
         cooldown: CooldownService,
+        llm: LLMService,
     ) -> None:
         self._settings = settings
         self._memory = memory
         self._relationship = relationship
         self._cooldown = cooldown
+        self._llm = llm
         self._bot_id: int | None = None
         self._bot_username: str | None = None
+        self._background_tasks: set[asyncio.Task] = set()
 
     async def bind_bot_identity(self, bot_id: int, bot_username: str | None) -> None:
         self._bot_id = bot_id
@@ -84,9 +93,6 @@ class ResponseService:
             trigger.reason,
         )
 
-        if selection.is_special_user:
-            await self._relationship.record_interaction(message.from_user.id)
-
         if self._settings.debug_triggers:
             await message.reply(
                 f"[debug] trigger=<code>{trigger.reason}</code>\n"
@@ -95,14 +101,140 @@ class ResponseService:
                 f"special=<code>{selection.is_special_user}</code>"
             )
             self._cooldown.mark_reply(message.chat.id)
+            if selection.is_special_user:
+                await self._relationship.record_interaction(message.from_user.id)
             return trigger
 
-        # Phase 4: call LLM with selection.prompt.system_prompt and send reply.
-        logger.debug(
-            "LLM step skipped (Phase 4) — would reply to chat %s",
-            message.chat.id,
+        user_text = (message.text or message.caption or "").strip()
+        if not user_text:
+            logger.debug("No text/caption to respond to in chat %s", message.chat.id)
+            return trigger
+
+        display_name = await self._memory.get_display_name(message.from_user.id)
+        extra_context = await self._build_extra_context(message.from_user.id, display_name)
+
+        assembled = get_prompts().assemble_system_prompt(
+            mode=selection.prompt.mode,
+            stage=selection.stage if selection.is_special_user else None,
+            extra_context=extra_context,
         )
+        history = await self._build_history(message.chat.id)
+
+        try:
+            reply_text = await self._llm.generate_reply(
+                assembled.system_prompt,
+                history,
+                f"{display_name}: {user_text}",
+            )
+        except LLMError:
+            logger.exception("LLM reply generation failed in chat %s", message.chat.id)
+            return trigger
+
+        reply_text = self._sanitize_reply(reply_text)
+        if not reply_text:
+            logger.warning("Empty LLM reply in chat %s — skipping send", message.chat.id)
+            return trigger
+
+        await message.reply(reply_text)
+        self._cooldown.mark_reply(message.chat.id)
+        await self._memory.store_assistant_message(
+            chat_id=message.chat.id,
+            user_id=self._bot_id,
+            content=reply_text,
+        )
+        if selection.is_special_user:
+            await self._relationship.record_interaction(message.from_user.id)
+
+        self._spawn_background(
+            self._extract_facts(message.chat.id, message.from_user.id, display_name, user_text)
+        )
+
         return trigger
+
+    @staticmethod
+    def _sanitize_reply(text: str) -> str:
+        cleaned = text.strip()
+        if len(cleaned) > MAX_REPLY_CHARS:
+            cleaned = cleaned[:MAX_REPLY_CHARS].rstrip() + "…"
+        return cleaned
+
+    async def _build_history(self, chat_id: int) -> list[ChatMessage]:
+        stored_messages = await self._memory.get_recent_messages(chat_id)
+        # The message currently being handled was already persisted by
+        # MemoryMiddleware before this pipeline ran — it's the newest entry.
+        if stored_messages:
+            stored_messages = stored_messages[:-1]
+
+        history: list[ChatMessage] = []
+        for stored in stored_messages:
+            if stored.role == "assistant":
+                history.append(ChatMessage("assistant", stored.content))
+            else:
+                name = await self._memory.get_display_name(stored.user_id)
+                history.append(ChatMessage("user", f"{name}: {stored.content}"))
+        return history
+
+    async def _build_extra_context(self, user_id: int, display_name: str) -> str | None:
+        participant = await self._memory.get_participant(user_id)
+        extracted_facts = await self._memory.get_extracted_facts(user_id)
+
+        facts: list[str] = list(participant.facts) if participant else []
+        for extracted in extracted_facts:
+            if extracted.fact not in facts:
+                facts.append(extracted.fact)
+
+        if not facts:
+            return None
+
+        lines = [f"Known facts about {display_name}:"]
+        lines.extend(f"- {fact}" for fact in facts[:20])
+        return "\n".join(lines)
+
+    async def _extract_facts(
+        self,
+        chat_id: int,
+        user_id: int,
+        display_name: str,
+        latest_message: str,
+    ) -> None:
+        try:
+            participant = await self._memory.upsert_participant(user_id, display_name)
+            known_facts = "\n".join(participant.facts) if participant.facts else "(none)"
+
+            recent = await self._memory.get_recent_messages(chat_id, HISTORY_MESSAGES_FOR_FACTS)
+            recent_lines: list[str] = []
+            for m in recent:
+                if m.role != "user":
+                    continue
+                name = await self._memory.get_display_name(m.user_id)
+                recent_lines.append(f"{name}: {m.content}")
+            recent_text = "\n".join(recent_lines)
+
+            prompt = get_prompts().get_fact_extraction_template().format(
+                display_name=display_name,
+                user_id=user_id,
+                known_facts=known_facts,
+                recent_messages=recent_text,
+                latest_message=latest_message,
+            )
+
+            result = await self._llm.extract_facts(prompt)
+        except LLMError:
+            logger.exception("Fact extraction failed for user %s in chat %s", user_id, chat_id)
+            return
+
+        for line in result.splitlines():
+            fact = line.strip(" -\t")
+            if not fact or fact.upper() == "NONE":
+                continue
+            added = await self._memory.add_extracted_fact(user_id, fact)
+            if added:
+                await self._memory.add_participant_fact(user_id, fact)
+
+    def _spawn_background(self, coro) -> None:
+        task = asyncio.create_task(coro)
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
 
 
 _response: ResponseService | None = None
@@ -113,9 +245,10 @@ def init_response(
     memory: MemoryService,
     relationship: RelationshipService,
     cooldown: CooldownService,
+    llm: LLMService,
 ) -> ResponseService:
     global _response
-    _response = ResponseService(settings, memory, relationship, cooldown)
+    _response = ResponseService(settings, memory, relationship, cooldown, llm)
     return _response
 
 

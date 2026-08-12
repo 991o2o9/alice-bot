@@ -13,6 +13,7 @@ from bot.handlers.group import router as group_router
 from bot.logging_config import setup_logging
 from bot.middlewares.memory import MemoryMiddleware
 from bot.services.cooldown import init_cooldown
+from bot.services.llm import get_llm, init_llm
 from bot.services.memory import init_memory
 from bot.services.prompts import init_prompts
 from bot.services.relationship import init_relationship
@@ -28,7 +29,8 @@ async def on_startup(bot: Bot) -> None:
     memory = init_memory(db, settings)
     relationship = init_relationship(db, settings, prompts)
     cooldown = init_cooldown(settings.reply_cooldown_seconds)
-    response = init_response(settings, memory, relationship, cooldown)
+    llm = init_llm(settings)
+    response = init_response(settings, memory, relationship, cooldown, llm)
 
     me = await bot.get_me()
     await response.bind_bot_identity(me.id, me.username)
@@ -38,9 +40,18 @@ async def on_startup(bot: Bot) -> None:
     logger.info("Bot display name for triggers: %s", stored_name)
     logger.info("Configuration: %s", settings.log_summary())
 
+    if await llm.health_check():
+        logger.info("Ollama reachable at %s", settings.ollama_base_url)
+    else:
+        logger.warning(
+            "Ollama not reachable at %s — replies will fail until it is up",
+            settings.ollama_base_url,
+        )
+
 
 async def on_shutdown(bot: Bot) -> None:
     logger.info("Shutting down…")
+    await get_llm().close()
     await close_db()
     await bot.session.close()
 
