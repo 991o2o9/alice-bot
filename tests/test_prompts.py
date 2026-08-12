@@ -54,6 +54,14 @@ class PromptRelationshipTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state.stage, 1)
         self.assertEqual(state.interaction_count, 0)
 
+    async def test_language_directive_russian(self) -> None:
+        selection = await self.relationship.get_prompt_for_user(111, language="ru")
+        self.assertIn("always respond in Russian", selection.prompt.system_prompt)
+
+    async def test_language_directive_auto_matches_writer(self) -> None:
+        selection = await self.relationship.get_prompt_for_user(111, language="auto")
+        self.assertIn("match the language the user writes in", selection.prompt.system_prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

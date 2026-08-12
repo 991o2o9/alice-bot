@@ -41,8 +41,59 @@ class TriggerResult:
 def _contains_name(text: str, bot_name: str) -> bool:
     if not bot_name:
         return False
-    pattern = rf"(?<!\w){re.escape(bot_name)}(?!\w)"
+
+    for alias in bot_name.split(","):
+        alias = alias.strip()
+        if not alias:
+            continue
+        if _name_exact_in(text, alias) or _name_fuzzy_in(text, alias):
+            return True
+    return False
+
+
+def _name_exact_in(text: str, alias: str) -> bool:
+    pattern = rf"(?<!\w){re.escape(alias)}(?!\w)"
     return bool(re.search(pattern, text, re.IGNORECASE))
+
+
+def _name_fuzzy_in(text: str, alias: str, max_edits: int = 1) -> bool:
+    if len(alias) < 3:
+        return False
+    alias_lower = alias.lower()
+    first_letters = set(re.findall(r"[\w]+", alias_lower))
+    if not first_letters:
+        return False
+    head = alias_lower[:1].upper() + alias_lower[:1].lower()
+    for word in re.findall(r"(?<!\w)[\w]+", text):
+        if word == alias:
+            continue
+        if not word[:1] in head:
+            continue
+        if _levenshtein(word.lower(), alias_lower) <= max_edits:
+            return True
+    return False
+
+
+def _levenshtein(a: str, b: str) -> int:
+    if a == b:
+        return 0
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    previous = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        current = [i]
+        for j, cb in enumerate(b, 1):
+            current.append(
+                min(
+                    previous[j] + 1,
+                    current[j - 1] + 1,
+                    previous[j - 1] + (ca != cb),
+                )
+            )
+        previous = current
+    return previous[-1]
 
 
 def _is_bot_mentioned(message: Message, bot_id: int, bot_username: str | None) -> bool:
@@ -75,6 +126,8 @@ def evaluate_trigger(
     random_reply_probability: float,
     is_media: bool = False,
     is_chat_active: bool = True,
+    is_reply_to_bot: bool = False,
+    prev_was_bot: bool = False,
 ) -> TriggerResult:
     text = (message.text or message.caption or "").strip()
     user = message.from_user
@@ -91,8 +144,14 @@ def evaluate_trigger(
     if _contains_name(text, bot_name):
         return TriggerResult(True, "name_mention", 0.95)
 
+    if is_reply_to_bot:
+        return TriggerResult(True, "reply_to_bot", 0.9)
+
     if _expects_response(text):
         return TriggerResult(True, "response_expected", 0.7)
+
+    if prev_was_bot:
+        return TriggerResult(True, "continuation", 0.75)
 
     probability = random_reply_probability if is_chat_active else 0.0
     if user and special_user_id is not None and user.id == special_user_id:

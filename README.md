@@ -106,7 +106,8 @@ All settings are read from environment variables. See [.env.example](.env.exampl
 |----------|---------|-------------|
 | `BOT_TOKEN` | — | Telegram bot token (required) |
 | `OWNER_ID` | `0` | Owner's Telegram user ID |
-| `BOT_NAME` | `Anya` | Bot name for group triggers |
+| `BOT_NAME` | `Alice,Алиса` | Bot name(s) for group triggers (comma-separated aliases) |
+| `BOT_LANGUAGE` | `auto` | Bot reply language: `auto` (match the writer), `ru`, or `en` |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama API URL |
 | `OLLAMA_MODEL` | `qwen2.5:7b` | Chat model |
 | `OLLAMA_VISION_MODEL` | `moondream` | Vision model |
