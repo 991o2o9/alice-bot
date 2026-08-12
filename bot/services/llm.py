@@ -15,6 +15,25 @@ logger = logging.getLogger(__name__)
 MAX_RETRIES = 3
 BACKOFF_BASE_SECONDS = 1.0
 
+_QUOTE_PAIRS = {'"': '"', "'": "'", "«": "»", "“": "”", "„": "“"}
+
+
+def _strip_wrapping_quotes(text: str) -> str:
+    """Drop a stray quote mark models sometimes wrap a whole reply in.
+
+    Real chat messages aren't self-quoted; this only fires when the very
+    first character is a quote character, since that's never legitimate
+    mid-sentence.
+    """
+    opening = text[:1]
+    closing = _QUOTE_PAIRS.get(opening)
+    if closing is None:
+        return text
+    if text[-1:] == closing and len(text) > 1:
+        inner = text[1:-1].strip()
+        return inner or text
+    return text[1:].lstrip()
+
 
 @dataclass(frozen=True)
 class ChatMessage:
@@ -59,6 +78,7 @@ class LLMService:
             "model": model or self._settings.ollama_model,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "stream": False,
+            "think": False,
             "options": {"num_predict": self._settings.ollama_max_tokens},
         }
 
@@ -71,7 +91,8 @@ class LLMService:
                         body = await resp.text()
                         raise LLMError(f"Ollama returned HTTP {resp.status}: {body[:200]}")
                     data = await resp.json()
-                    return str(data.get("message", {}).get("content", "")).strip()
+                    content = str(data.get("message", {}).get("content", "")).strip()
+                    return _strip_wrapping_quotes(content) if content else content
             except (aiohttp.ClientError, asyncio.TimeoutError, LLMError) as exc:
                 last_error = exc
                 if attempt < MAX_RETRIES:
