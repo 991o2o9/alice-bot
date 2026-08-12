@@ -1,6 +1,8 @@
 from aiogram import Router
 from aiogram.enums import ChatType
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import Command, CommandStart, StateFilter
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import Message
 
 from bot.config import settings
@@ -20,6 +22,7 @@ OWNER_COMMANDS = (
     "stage_down",
     "set_name",
     "set_language",
+    "set_prompt",
     "stats",
     "mute",
     "unmute",
@@ -32,6 +35,7 @@ HELP_TEXT = (
     "/stage_up / /stage_down — adjust stage\n"
     "/set_name &lt;name&gt; — bot name for triggers\n"
     "/set_language &lt;auto|ru|en&gt; — bot reply language\n"
+    "/set_prompt — configure bot interests &amp; persona quirks (guided)\n"
     "/memory — view stored memory\n"
     "/clear_memory confirm — wipe long-term memory\n"
     "/mute &lt;chat_id&gt; / /unmute &lt;chat_id&gt; — silence the bot in a group\n"
@@ -39,6 +43,11 @@ HELP_TEXT = (
     "/id — show your Telegram ID\n"
     "/help — show this message"
 )
+
+
+class SetPromptStates(StatesGroup):
+    waiting_interests = State()
+    waiting_persona_notes = State()
 
 
 @router.message(CommandStart(), lambda m: m.chat.type == ChatType.PRIVATE)
@@ -217,6 +226,103 @@ async def cmd_set_language(message: Message) -> None:
         return
 
     await message.answer(f"Bot language set to <b>{language}</b>.")
+
+
+@router.message(
+    Command("set_prompt"),
+    OwnerFilter(),
+    lambda m: m.chat.type == ChatType.PRIVATE,
+)
+async def cmd_set_prompt(message: Message, state: FSMContext) -> None:
+    relationship = get_relationship()
+    current_interests = await relationship.get_bot_interests()
+    current_line = (
+        f"Current interests: <b>{current_interests}</b>\n\n"
+        if current_interests
+        else ""
+    )
+    await state.set_state(SetPromptStates.waiting_interests)
+    await message.answer(
+        f"{current_line}"
+        "Send the bot's interests — free text, comma-separated is fine "
+        "(e.g. <code>покемоны, аниме, музыка инди</code>).\n"
+        "She'll bring these up naturally in chat and can ask about them herself.\n\n"
+        "Send /skip to keep the current value, or /cancel to abort."
+    )
+
+
+@router.message(
+    Command("cancel"),
+    StateFilter(SetPromptStates.waiting_interests, SetPromptStates.waiting_persona_notes),
+    lambda m: m.chat.type == ChatType.PRIVATE,
+)
+async def cmd_set_prompt_cancel(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await message.answer("Cancelled — no changes made.")
+
+
+@router.message(
+    SetPromptStates.waiting_interests,
+    lambda m: m.chat.type == ChatType.PRIVATE,
+)
+async def set_prompt_interests(message: Message, state: FSMContext) -> None:
+    relationship = get_relationship()
+    text = (message.text or "").strip()
+    lowered = text.lower()
+
+    if lowered == "/skip":
+        pass
+    elif text.startswith("/"):
+        await message.answer(
+            "Finish this step first — send interests text, /skip, or /cancel."
+        )
+        return
+    elif not text:
+        await message.answer("Interests can't be empty. Send some text, /skip, or /cancel.")
+        return
+    else:
+        await relationship.set_bot_interests(text)
+
+    current_notes = await relationship.get_bot_persona_notes()
+    notes_line = (
+        f"Current notes: <b>{current_notes}</b>\n\n" if current_notes else ""
+    )
+    await state.set_state(SetPromptStates.waiting_persona_notes)
+    await message.answer(
+        f"{notes_line}"
+        "Now, optionally, send extra persona notes — tone quirks, habits, pet peeves, "
+        "how she reacts to certain topics.\n\n"
+        "Send /skip to leave this as-is, or /cancel to abort."
+    )
+
+
+@router.message(
+    SetPromptStates.waiting_persona_notes,
+    lambda m: m.chat.type == ChatType.PRIVATE,
+)
+async def set_prompt_persona_notes(message: Message, state: FSMContext) -> None:
+    relationship = get_relationship()
+    text = (message.text or "").strip()
+    lowered = text.lower()
+
+    if lowered == "/skip":
+        pass
+    elif text.startswith("/"):
+        await message.answer(
+            "Finish this step first — send persona notes, /skip, or /cancel."
+        )
+        return
+    else:
+        await relationship.set_bot_persona_notes(text)
+
+    await state.clear()
+    interests = await relationship.get_bot_interests()
+    notes = await relationship.get_bot_persona_notes()
+    await message.answer(
+        "Persona updated.\n"
+        f"Interests: <b>{interests or '(none)'}</b>\n"
+        f"Persona notes: <b>{notes or '(none)'}</b>"
+    )
 
 
 @router.message(
