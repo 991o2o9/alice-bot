@@ -19,6 +19,7 @@ OWNER_COMMANDS = (
     "stage_up",
     "stage_down",
     "set_name",
+    "set_language",
     "stats",
     "mute",
     "unmute",
@@ -30,6 +31,7 @@ HELP_TEXT = (
     "/stage — show relationship stage\n"
     "/stage_up / /stage_down — adjust stage\n"
     "/set_name &lt;name&gt; — bot name for triggers\n"
+    "/set_language &lt;auto|ru|en&gt; — bot reply language\n"
     "/memory — view stored memory\n"
     "/clear_memory confirm — wipe long-term memory\n"
     "/mute &lt;chat_id&gt; / /unmute &lt;chat_id&gt; — silence the bot in a group\n"
@@ -190,6 +192,31 @@ async def cmd_set_name(message: Message) -> None:
         return
 
     await message.answer(f"Bot name updated to <b>{name}</b>.")
+
+
+@router.message(
+    Command("set_language"),
+    OwnerFilter(),
+    lambda m: m.chat.type == ChatType.PRIVATE,
+)
+async def cmd_set_language(message: Message) -> None:
+    args = (message.text or "").split(maxsplit=1)
+    if len(args) < 2:
+        current = await get_relationship().get_language()
+        await message.answer(
+            f"Current bot language: <b>{current}</b>\n"
+            "Usage: <code>/set_language auto</code> — <code>auto</code> matches "
+            "the writer's language, <code>ru</code>/<code>en</code> forces one."
+        )
+        return
+
+    try:
+        language = await get_relationship().set_language(args[1])
+    except ValueError as exc:
+        await message.answer(str(exc))
+        return
+
+    await message.answer(f"Bot language set to <b>{language}</b>.")
 
 
 @router.message(

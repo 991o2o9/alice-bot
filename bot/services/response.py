@@ -116,6 +116,12 @@ class ResponseService:
         bot_name = ",".join(await self._relationship.get_bot_name_aliases())
         special_user_id = await self._relationship.get_special_user_id()
         is_chat_active = await self._is_chat_active(message.chat.id)
+        is_reply_to_bot = bool(
+            message.reply_to_message
+            and message.reply_to_message.from_user
+            and message.reply_to_message.from_user.id == self._bot_id
+        )
+        prev_was_bot = await self._prev_message_was_bot(message.chat.id)
 
         trigger = evaluate_trigger(
             message,
@@ -126,6 +132,8 @@ class ResponseService:
             random_reply_probability=self._settings.random_reply_probability,
             is_media=is_media,
             is_chat_active=is_chat_active,
+            is_reply_to_bot=is_reply_to_bot,
+            prev_was_bot=prev_was_bot,
         )
 
         if not trigger.should_reply:
@@ -145,7 +153,10 @@ class ResponseService:
             )
             return TriggerResult(False, "cooldown", 0.0)
 
-        selection = await self._relationship.get_prompt_for_user(message.from_user.id)
+        selection = await self._relationship.get_prompt_for_user(
+            message.from_user.id,
+            language=await self._relationship.get_language(),
+        )
         logger.info(
             "Prompt selected — chat=%s user=%s special=%s stage=%s mode=%s trigger=%s",
             message.chat.id,
@@ -235,6 +246,18 @@ class ResponseService:
             if m.created_at is not None and m.created_at >= threshold
         )
         return count >= self._settings.active_chat_min_messages
+
+    async def _prev_message_was_bot(self, chat_id: int) -> bool:
+        stored = await self._memory.get_recent_messages(chat_id)
+        if len(stored) < 2:
+            return False
+        prev = stored[-2]
+        if prev.user_id != self._bot_id:
+            return False
+        window = timedelta(seconds=max(60, self._settings.active_chat_window_seconds))
+        if prev.created_at is None:
+            return False
+        return datetime.now(UTC) - prev.created_at <= window
 
     async def _build_history(self, chat_id: int) -> list[ChatMessage]:
         stored_messages = await self._memory.get_recent_messages(chat_id)

@@ -14,7 +14,10 @@ from bot.services.prompts import AssembledPrompt, PromptService, get_prompts
 logger = logging.getLogger(__name__)
 
 BOT_NAME_SETTING_KEY = "bot_name"
+BOT_LANGUAGE_SETTING_KEY = "bot_language"
 MUTED_CHATS_SETTING_KEY = "muted_chats"
+
+LANGUAGE_CODES = ("auto", "ru", "en")
 
 STAGE_NAMES = {
     0: "Acquaintance",
@@ -91,6 +94,21 @@ class RelationshipService:
         await self._db.set_setting(BOT_NAME_SETTING_KEY, cleaned)
         logger.info("Bot name updated to %r", cleaned)
         return cleaned
+
+    async def get_language(self) -> str:
+        stored = await self._db.get_setting(BOT_LANGUAGE_SETTING_KEY)
+        lang = (stored or self._settings.bot_language).strip().lower()
+        if lang not in LANGUAGE_CODES:
+            return self._settings.bot_language
+        return lang
+
+    async def set_language(self, code: str) -> str:
+        normalized = code.strip().lower()
+        if normalized not in LANGUAGE_CODES:
+            raise ValueError(f"Language must be one of: {', '.join(LANGUAGE_CODES)}")
+        await self._db.set_setting(BOT_LANGUAGE_SETTING_KEY, normalized)
+        logger.info("Bot language set to %r", normalized)
+        return normalized
 
     async def get_muted_chats(self) -> set[int]:
         stored = await self._db.get_setting(MUTED_CHATS_SETTING_KEY)
@@ -176,6 +194,7 @@ class RelationshipService:
         self,
         user_id: int,
         extra_context: str | None = None,
+        language: str = "auto",
     ) -> PromptSelection:
         state = await self.get_state()
         is_special = state.special_user_id == user_id
@@ -185,11 +204,13 @@ class RelationshipService:
                 mode="stage",
                 stage=state.stage,
                 extra_context=extra_context,
+                language=language,
             )
         else:
             assembled = self.prompts.assemble_system_prompt(
                 mode="friendly",
                 extra_context=extra_context,
+                language=language,
             )
 
         return PromptSelection(

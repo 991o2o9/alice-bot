@@ -17,6 +17,12 @@ STAGE_FILES = {
     4: "stages/stage_4.txt",
 }
 
+LANGUAGE_DIRECTIVES = {
+    "auto": "Language: match the language the user writes in (Russian or English).",
+    "ru": "Language: always respond in Russian, even if the user writes in another language.",
+    "en": "Language: always respond in English, even if the user writes in another language.",
+}
+
 
 @dataclass(frozen=True)
 class AssembledPrompt:
@@ -60,8 +66,12 @@ class PromptService:
         mode: str,
         stage: int | None = None,
         extra_context: str | None = None,
+        language: str = "auto",
     ) -> AssembledPrompt:
-        parts = [self.get_base_prompt()]
+        language_line = LANGUAGE_DIRECTIVES.get(
+            language, LANGUAGE_DIRECTIVES["auto"]
+        )
+        parts = [self.get_base_prompt().replace("{LANGUAGE}", language_line)]
 
         if mode == "stage" and stage is not None:
             parts.append(self.get_stage_prompt(stage))

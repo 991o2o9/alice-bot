@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     # Bot identity — comma-separated aliases allowed (e.g. "Alice,Алиса");
     # the first one is the display name, all are used for trigger matching.
     bot_name: str = Field(default="Alice,Алиса", alias="BOT_NAME")
+    # Bot reply language: "auto" (match writer's language), "ru", or "en".
+    bot_language: str = Field(default="auto", alias="BOT_LANGUAGE")
 
     # Ollama
     ollama_base_url: str = Field(
@@ -151,6 +153,14 @@ class Settings(BaseSettings):
             raise ValueError("ACTIVE_CHAT_MIN_MESSAGES must be >= 0")
         return value
 
+    @field_validator("bot_language")
+    @classmethod
+    def validate_bot_language(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in {"auto", "ru", "en"}:
+            raise ValueError("BOT_LANGUAGE must be one of: auto, ru, en")
+        return normalized
+
     @field_validator("debug_triggers", mode="before")
     @classmethod
     def parse_debug_triggers(cls, value: object) -> bool:
@@ -175,6 +185,7 @@ class Settings(BaseSettings):
         return {
             "owner_id": self.owner_id,
             "bot_name": self.bot_name,
+            "bot_language": self.bot_language,
             "database_path": str(self.database_path),
             "ollama_base_url": self.ollama_base_url,
             "ollama_model": self.ollama_model,

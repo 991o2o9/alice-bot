@@ -126,6 +126,8 @@ def evaluate_trigger(
     random_reply_probability: float,
     is_media: bool = False,
     is_chat_active: bool = True,
+    is_reply_to_bot: bool = False,
+    prev_was_bot: bool = False,
 ) -> TriggerResult:
     text = (message.text or message.caption or "").strip()
     user = message.from_user
@@ -142,8 +144,14 @@ def evaluate_trigger(
     if _contains_name(text, bot_name):
         return TriggerResult(True, "name_mention", 0.95)
 
+    if is_reply_to_bot:
+        return TriggerResult(True, "reply_to_bot", 0.9)
+
     if _expects_response(text):
         return TriggerResult(True, "response_expected", 0.7)
+
+    if prev_was_bot:
+        return TriggerResult(True, "continuation", 0.75)
 
     probability = random_reply_probability if is_chat_active else 0.0
     if user and special_user_id is not None and user.id == special_user_id:
