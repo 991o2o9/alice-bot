@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Alice Bot is a Telegram group companion bot built on **aiogram 3.x**, powered by a **local Ollama LLM** (chat + vision). It chats with everyone in a group in a friendly tone, but develops a gradual romantic/flirty relationship (stages 0–4) with one designated "special" user. Full product spec: `alice.md`. Development plan and current phase status: `ROADMAP.md` (check this file to see what's implemented vs. stubbed — Phases 0–5 are done, Phases 6–7 are not started).
+Alice Bot is a Telegram group companion bot built on **aiogram 3.x**, powered by a **local Ollama LLM** (chat + vision). It chats with everyone in a group in a friendly tone, but develops a gradual romantic/flirty relationship (stages 0–4) with one designated "special" user. Full product spec: `alice.md`. Owner command reference: `COMMANDS.md`. Development plan and current phase status: `ROADMAP.md` (check this file to see what's implemented — Phases 0–6 are done, Phase 7 (optional production/deployment hardening) is not started).
 
 ## Commands
 
@@ -36,17 +36,22 @@ There is no linter/formatter/type-checker configured in this repo yet.
 
 **Startup wiring order** (see `bot/main.py:on_startup`), because later services depend on earlier ones:
 ```
-init_db → init_prompts → init_memory(db, settings) → init_relationship(db, settings, prompts)
+mark_start() → init_db → init_prompts → init_memory(db, settings) → init_relationship(db, settings, prompts)
         → init_cooldown → init_llm → init_vision → init_response(settings, memory, relationship, cooldown, llm)
 ```
 
 **Response pipeline** (`bot/services/response.py: ResponseService.process_message`) — the core orchestration, called from `group`/`media` handlers on every incoming message:
-1. `triggers.evaluate_trigger()` decides if a reply is warranted (bot mention, name mention, question heuristics, media, or low-probability random interjection — weighted 3x if the special user is speaking).
-2. `cooldown.CooldownService` gates the reply against `REPLY_COOLDOWN_SECONDS` (per-chat).
-3. `relationship.get_prompt_for_user()` picks the system prompt: if the sender is the special user, `base.txt` + `stages/stage_N.txt` for their current stage; otherwise `base.txt` + `friendly.txt`, plus an extra-context block of known facts about the sender.
-4. If `DEBUG_TRIGGERS=true`, short-circuits to a debug reply (trigger/stage info) instead of calling the LLM.
-5. Otherwise builds group-chat history from short-term memory (each line labeled `DisplayName: content` so the model can follow multi-person context), appends a media description if the trigger came from a photo/video (see below), and calls `llm.generate_reply()`. The reply is sanitized/truncated, sent, persisted as an assistant message, and only *then* does `relationship.record_interaction()` bump the special user's counter (not before generation — a failed LLM call must not count as an interaction).
-6. After a real (non-debug) reply, a background task (`ResponseService._extract_facts`) calls the LLM again with `fact_extraction.txt` and stores any new facts via the memory service.
+1. Muted-chat check: `relationship.is_chat_muted()` short-circuits everything below if the owner muted this chat via `/mute`.
+2. `triggers.evaluate_trigger()` decides if a reply is warranted (bot mention, name mention, question heuristics, media, or low-probability random interjection — weighted 3x if the special user is speaking, and gated by `is_chat_active` so it never fires in a quiet chat; see below).
+3. `cooldown.CooldownService` gates the reply against `REPLY_COOLDOWN_SECONDS` (per-chat).
+4. `relationship.get_prompt_for_user()` picks the system prompt: if the sender is the special user, `base.txt` + `stages/stage_N.txt` for their current stage; otherwise `base.txt` + `friendly.txt`, plus an extra-context block of known facts about the sender.
+5. If `DEBUG_TRIGGERS=true`, short-circuits to a debug reply (trigger/stage info) instead of calling the LLM.
+6. Otherwise builds group-chat history from short-term memory (each line labeled `DisplayName: content` so the model can follow multi-person context), appends a media description if the trigger came from a photo/video (see below), shows a typing indicator (`_typing_indicator`, refreshed every 4s) while calling `llm.generate_reply()`. The reply is split (not truncated) across up to `MAX_REPLY_PARTS` Telegram messages if it exceeds `TELEGRAM_MESSAGE_LIMIT`, sent, persisted as an assistant message, and only *then* does `relationship.record_interaction()` bump the special user's counter (not before generation — a failed LLM call must not count as an interaction).
+7. After a real (non-debug) reply, a background task (`ResponseService._extract_facts`) calls the LLM again with `fact_extraction.txt` and stores any new facts via the memory service.
+
+**Activity gating** (`ResponseService._is_chat_active`): random interjections only fire if the chat had at least `ACTIVE_CHAT_MIN_MESSAGES` messages within the last `ACTIVE_CHAT_WINDOW_SECONDS`, computed from the already-pruned short-term message window (cheap — no extra table). Set `ACTIVE_CHAT_MIN_MESSAGES=0` to disable this gate.
+
+**Stats & mute** (`bot/services/stats.py`, `bot/database/models.py: chat_stats`): `chat_stats` is a dedicated, never-pruned table (unlike `messages`, which is pruned to `SHORT_TERM_MEMORY_SIZE`) incremented on every `store_user_message`/`store_assistant_message` call — it's the source of truth for lifetime message/reply counts shown by `/stats`. Muted chats are stored as a JSON array under the `muted_chats` key in `bot_settings` (same pattern as `bot_name`), via `RelationshipService.mute_chat`/`unmute_chat`/`is_chat_muted`.
 
 **Media understanding** (`bot/services/vision.py`, `bot/handlers/media.py`): photo/video/animation messages in groups are handled by their own router, separate from `group.py`'s text/document router (registered before `group_router` in `main.py`, but they match disjoint message types so ordering only matters for clarity). Photos are downloaded in-memory and described directly; videos are downloaded to a `tempfile.TemporaryDirectory()`, key frames pulled via an `ffmpeg` subprocess (`fps=1/N`, capped at `MAX_VIDEO_FRAMES`), each frame described, and the descriptions combined. The resulting description is passed into `response.process_message(message, is_media=True, media_description=...)`, which folds it into the LLM's user-turn content as `[shared media] <description>`. Oversized files (`MAX_DOWNLOAD_BYTES`, Telegram's 20MB cap) and overlong videos (`MAX_VIDEO_DURATION_SECONDS`) are skipped before download. Vision/ffmpeg failures are logged and the bot silently skips the reply — never crashes.
 

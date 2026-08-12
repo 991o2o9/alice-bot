@@ -7,6 +7,7 @@ from bot.config import settings
 from bot.filters.owner import OwnerFilter
 from bot.services.memory import get_memory
 from bot.services.relationship import get_relationship
+from bot.services.stats import format_uptime, get_uptime_seconds
 
 router = Router(name="commands")
 
@@ -18,23 +19,34 @@ OWNER_COMMANDS = (
     "stage_up",
     "stage_down",
     "set_name",
+    "stats",
+    "mute",
+    "unmute",
+)
+
+HELP_TEXT = (
+    "<b>Owner commands</b> (private chat only):\n"
+    "/set_special &lt;user_id&gt; — set romantic target\n"
+    "/stage — show relationship stage\n"
+    "/stage_up / /stage_down — adjust stage\n"
+    "/set_name &lt;name&gt; — bot name for triggers\n"
+    "/memory — view stored memory\n"
+    "/clear_memory confirm — wipe long-term memory\n"
+    "/mute &lt;chat_id&gt; / /unmute &lt;chat_id&gt; — silence the bot in a group\n"
+    "/stats — usage statistics\n"
+    "/id — show your Telegram ID\n"
+    "/help — show this message"
 )
 
 
 @router.message(CommandStart(), lambda m: m.chat.type == ChatType.PRIVATE)
 async def cmd_start(message: Message) -> None:
-    await message.answer(
-        "Hi! I'm still in setup mode.\n\n"
-        "Send /id to get your Telegram ID — "
-        "you'll need it for further configuration.\n\n"
-        "<b>Owner commands:</b>\n"
-        "/set_special &lt;user_id&gt; — set romantic target\n"
-        "/stage — show relationship stage\n"
-        "/stage_up / /stage_down — adjust stage\n"
-        "/set_name &lt;name&gt; — bot name for triggers\n"
-        "/memory — view stored memory\n"
-        "/clear_memory confirm — wipe long-term memory"
-    )
+    await message.answer(f"Hi! I'm still in setup mode.\n\n{HELP_TEXT}")
+
+
+@router.message(Command("help"), lambda m: m.chat.type == ChatType.PRIVATE)
+async def cmd_help(message: Message) -> None:
+    await message.answer(HELP_TEXT)
 
 
 @router.message(Command("id"), lambda m: m.chat.type == ChatType.PRIVATE)
@@ -177,6 +189,90 @@ async def cmd_set_name(message: Message) -> None:
         return
 
     await message.answer(f"Bot name updated to <b>{name}</b>.")
+
+
+@router.message(
+    Command("mute"),
+    OwnerFilter(),
+    lambda m: m.chat.type == ChatType.PRIVATE,
+)
+async def cmd_mute(message: Message) -> None:
+    args = (message.text or "").split(maxsplit=1)
+    if len(args) < 2:
+        await message.answer("Usage: <code>/mute &lt;chat_id&gt;</code>")
+        return
+
+    try:
+        chat_id = int(args[1].strip())
+    except ValueError:
+        await message.answer("Invalid chat ID. Example: <code>/mute -1001234567890</code>")
+        return
+
+    await get_relationship().mute_chat(chat_id)
+    await message.answer(f"Muted in chat <code>{chat_id}</code>.")
+
+
+@router.message(
+    Command("unmute"),
+    OwnerFilter(),
+    lambda m: m.chat.type == ChatType.PRIVATE,
+)
+async def cmd_unmute(message: Message) -> None:
+    args = (message.text or "").split(maxsplit=1)
+    if len(args) < 2:
+        await message.answer("Usage: <code>/unmute &lt;chat_id&gt;</code>")
+        return
+
+    try:
+        chat_id = int(args[1].strip())
+    except ValueError:
+        await message.answer("Invalid chat ID. Example: <code>/unmute -1001234567890</code>")
+        return
+
+    await get_relationship().unmute_chat(chat_id)
+    await message.answer(f"Unmuted in chat <code>{chat_id}</code>.")
+
+
+@router.message(
+    Command("stats"),
+    OwnerFilter(),
+    lambda m: m.chat.type == ChatType.PRIVATE,
+)
+async def cmd_stats(message: Message) -> None:
+    memory = get_memory()
+    relationship = get_relationship()
+
+    overview = await memory.get_memory_overview()
+    chat_stats = await memory.get_all_chat_stats()
+    muted_chats = await relationship.get_muted_chats()
+
+    total_messages = sum(c.message_count for c in chat_stats)
+    total_replies = sum(c.reply_count for c in chat_stats)
+
+    lines = [
+        "<b>Bot statistics</b>",
+        f"Uptime: {format_uptime(get_uptime_seconds())}",
+        f"Chats seen: {len(chat_stats)}",
+        f"Messages seen: {total_messages}",
+        f"Replies sent: {total_replies}",
+        f"Participants tracked: {len(overview['participants'])}",
+        f"Extracted facts: {len(overview['extracted_facts'])}",
+        f"Muted chats: {len(muted_chats)}",
+        "",
+        relationship.format_stage_summary(overview["relationship"]),
+    ]
+
+    if chat_stats:
+        lines.append("")
+        lines.append("<b>Per-chat breakdown</b> (top 10)")
+        for c in chat_stats[:10]:
+            muted_tag = " (muted)" if c.chat_id in muted_chats else ""
+            lines.append(
+                f"• <code>{c.chat_id}</code>{muted_tag}: "
+                f"{c.message_count} msgs / {c.reply_count} replies"
+            )
+
+    await message.answer("\n".join(lines))
 
 
 @router.message(

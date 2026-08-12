@@ -42,18 +42,7 @@ Or use the Makefile:
 make run
 ```
 
-5. Message the bot in private chat (owner commands):
-
-| Command | Description |
-|---------|-------------|
-| `/start` | Welcome + command list |
-| `/id` | Show your Telegram ID |
-| `/set_special <user_id>` | Set romantic target user |
-| `/stage` | Show relationship stage |
-| `/stage_up` / `/stage_down` | Adjust stage manually |
-| `/set_name <name>` | Bot name for group triggers |
-| `/memory` | View stored memory |
-| `/clear_memory confirm` | Wipe long-term memory |
+5. Message the bot in private chat (owner commands). See [COMMANDS.md](COMMANDS.md) for the full list, or send `/help`.
 
 6. Add the bot to a group. It will greet members on join.  
    Set `DEBUG_TRIGGERS=true` in `.env` to see trigger debug replies in groups.
@@ -131,6 +120,8 @@ All settings are read from environment variables. See [.env.example](.env.exampl
 | `DEBUG_TRIGGERS` | `false` | Reply with trigger debug info in groups |
 | `MAX_VIDEO_DURATION_SECONDS` | `60` | Videos longer than this are skipped |
 | `MAX_VIDEO_FRAMES` | `3` | Max key frames extracted per video for vision description |
+| `ACTIVE_CHAT_WINDOW_SECONDS` | `300` | Lookback window used to decide if a chat is "active" |
+| `ACTIVE_CHAT_MIN_MESSAGES` | `3` | Min messages in the window above for random interjections to fire |
 
 ## Project Structure
 
@@ -151,4 +142,4 @@ data/                 # SQLite database (created at runtime)
 
 ## What's Next
 
-Development follows [ROADMAP.md](ROADMAP.md). Phases 0–5 are complete. Next up: **Phase 6 — Polish & Owner Experience**.
+Development follows [ROADMAP.md](ROADMAP.md). Phases 0–6 are complete. Next up: **Phase 7 — Production & Deployment (optional)**.

@@ -74,6 +74,7 @@ def evaluate_trigger(
     special_user_id: int | None,
     random_reply_probability: float,
     is_media: bool = False,
+    is_chat_active: bool = True,
 ) -> TriggerResult:
     text = (message.text or message.caption or "").strip()
     user = message.from_user
@@ -93,7 +94,7 @@ def evaluate_trigger(
     if _expects_response(text):
         return TriggerResult(True, "response_expected", 0.7)
 
-    probability = random_reply_probability
+    probability = random_reply_probability if is_chat_active else 0.0
     if user and special_user_id is not None and user.id == special_user_id:
         probability = min(1.0, probability * 3)
 

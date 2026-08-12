@@ -8,7 +8,7 @@ from typing import Any
 
 from bot.config import Settings
 from bot.database.db import Database
-from bot.database.models import ExtractedFact, Participant, StoredMessage
+from bot.database.models import ChatStats, ExtractedFact, Participant, StoredMessage
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +43,7 @@ class MemoryService:
             role="user",
             content=content,
         )
+        await self._db.increment_chat_message_count(chat_id)
         pruned = await self._db.prune_messages(chat_id, self.short_term_limit)
         if pruned:
             logger.debug(
@@ -62,6 +63,7 @@ class MemoryService:
             role="assistant",
             content=content,
         )
+        await self._db.increment_chat_reply_count(chat_id)
         await self._db.prune_messages(chat_id, self.short_term_limit)
         return message_id
 
@@ -124,6 +126,9 @@ class MemoryService:
         stats = await self._db.clear_long_term_memory()
         logger.info("Long-term memory cleared: %s", stats)
         return stats
+
+    async def get_all_chat_stats(self) -> list[ChatStats]:
+        return await self._db.get_all_chat_stats()
 
     def format_memory_overview(self, overview: dict[str, Any]) -> str:
         lines: list[str] = ["<b>Long-term memory</b>", ""]

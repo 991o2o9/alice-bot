@@ -11,6 +11,7 @@ from typing import Any
 import aiosqlite
 
 from bot.database.models import (
+    ChatStats,
     CREATE_TABLES_SQL,
     ExtractedFact,
     Participant,
@@ -402,6 +403,55 @@ class Database:
             (key, value),
         )
         await self.conn.commit()
+
+    # --- Chat stats (cumulative, not pruned like `messages`) ---
+
+    async def increment_chat_message_count(self, chat_id: int) -> None:
+        now = _iso(_utc_now())
+        await self.conn.execute(
+            """
+            INSERT INTO chat_stats (chat_id, message_count, reply_count, last_activity)
+            VALUES (?, 1, 0, ?)
+            ON CONFLICT(chat_id) DO UPDATE SET
+                message_count = message_count + 1,
+                last_activity = excluded.last_activity
+            """,
+            (chat_id, now),
+        )
+        await self.conn.commit()
+
+    async def increment_chat_reply_count(self, chat_id: int) -> None:
+        now = _iso(_utc_now())
+        await self.conn.execute(
+            """
+            INSERT INTO chat_stats (chat_id, message_count, reply_count, last_activity)
+            VALUES (?, 0, 1, ?)
+            ON CONFLICT(chat_id) DO UPDATE SET
+                reply_count = reply_count + 1,
+                last_activity = excluded.last_activity
+            """,
+            (chat_id, now),
+        )
+        await self.conn.commit()
+
+    async def get_all_chat_stats(self) -> list[ChatStats]:
+        cursor = await self.conn.execute(
+            """
+            SELECT chat_id, message_count, reply_count, last_activity
+            FROM chat_stats
+            ORDER BY message_count DESC
+            """
+        )
+        rows = await cursor.fetchall()
+        return [
+            ChatStats(
+                chat_id=row["chat_id"],
+                message_count=row["message_count"],
+                reply_count=row["reply_count"],
+                last_activity=_parse_dt(row["last_activity"]),
+            )
+            for row in rows
+        ]
 
     # --- Long-term memory cleanup ---
 

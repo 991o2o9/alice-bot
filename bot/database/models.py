@@ -56,6 +56,13 @@ CREATE TABLE IF NOT EXISTS extracted_facts (
 
 CREATE INDEX IF NOT EXISTS idx_extracted_facts_user
     ON extracted_facts (user_id);
+
+CREATE TABLE IF NOT EXISTS chat_stats (
+    chat_id       INTEGER PRIMARY KEY,
+    message_count INTEGER NOT NULL DEFAULT 0,
+    reply_count   INTEGER NOT NULL DEFAULT 0,
+    last_activity TEXT
+);
 """
 
 
@@ -93,3 +100,11 @@ class RelationshipState:
     interaction_count: int
     notes: str
     last_interaction: datetime | None
+
+
+@dataclass
+class ChatStats:
+    chat_id: int
+    message_count: int
+    reply_count: int
+    last_activity: datetime | None

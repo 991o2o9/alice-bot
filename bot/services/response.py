@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+from typing import AsyncIterator
 
+from aiogram import Bot
 from aiogram.types import Message
 
 from bot.config import Settings
@@ -17,8 +22,59 @@ from bot.services.triggers import TriggerResult, evaluate_trigger
 
 logger = logging.getLogger(__name__)
 
-MAX_REPLY_CHARS = 3500
+TELEGRAM_MESSAGE_LIMIT = 4000
+MAX_REPLY_PARTS = 3
 HISTORY_MESSAGES_FOR_FACTS = 10
+TYPING_ACTION_INTERVAL_SECONDS = 4.0
+
+
+@asynccontextmanager
+async def _typing_indicator(bot: Bot, chat_id: int) -> AsyncIterator[None]:
+    async def _loop() -> None:
+        while True:
+            try:
+                await bot.send_chat_action(chat_id, "typing")
+            except Exception:
+                logger.debug("Failed to send typing action in chat %s", chat_id, exc_info=True)
+            await asyncio.sleep(TYPING_ACTION_INTERVAL_SECONDS)
+
+    task = asyncio.create_task(_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+def _split_reply(
+    text: str,
+    limit: int = TELEGRAM_MESSAGE_LIMIT,
+    max_parts: int = MAX_REPLY_PARTS,
+) -> list[str]:
+    text = text.strip()
+    if not text:
+        return []
+    if len(text) <= limit:
+        return [text]
+
+    chunks: list[str] = []
+    remaining = text
+    while remaining and len(chunks) < max_parts:
+        if len(remaining) <= limit:
+            chunks.append(remaining)
+            remaining = ""
+            break
+        cut = remaining.rfind("\n", 0, limit)
+        if cut <= 0:
+            cut = limit
+        chunks.append(remaining[:cut].rstrip())
+        remaining = remaining[cut:].lstrip()
+
+    if remaining and chunks:
+        chunks[-1] = chunks[-1][: limit - 1].rstrip() + "…"
+
+    return chunks
 
 
 class ResponseService:
@@ -53,8 +109,13 @@ class ResponseService:
         if message.from_user is None or self._bot_id is None:
             return None
 
+        if await self._relationship.is_chat_muted(message.chat.id):
+            logger.debug("Chat %s is muted — skipping", message.chat.id)
+            return TriggerResult(False, "muted", 0.0)
+
         bot_name = await self._relationship.get_bot_name()
         special_user_id = await self._relationship.get_special_user_id()
+        is_chat_active = await self._is_chat_active(message.chat.id)
 
         trigger = evaluate_trigger(
             message,
@@ -64,6 +125,7 @@ class ResponseService:
             special_user_id=special_user_id,
             random_reply_probability=self._settings.random_reply_probability,
             is_media=is_media,
+            is_chat_active=is_chat_active,
         )
 
         if not trigger.should_reply:
@@ -125,26 +187,30 @@ class ResponseService:
         history = await self._build_history(message.chat.id)
 
         try:
-            reply_text = await self._llm.generate_reply(
-                assembled.system_prompt,
-                history,
-                f"{display_name}: {user_text}",
-            )
+            async with _typing_indicator(message.bot, message.chat.id):
+                reply_text = await self._llm.generate_reply(
+                    assembled.system_prompt,
+                    history,
+                    f"{display_name}: {user_text}",
+                )
         except LLMError:
             logger.exception("LLM reply generation failed in chat %s", message.chat.id)
             return trigger
 
-        reply_text = self._sanitize_reply(reply_text)
-        if not reply_text:
+        reply_parts = _split_reply(reply_text)
+        if not reply_parts:
             logger.warning("Empty LLM reply in chat %s — skipping send", message.chat.id)
             return trigger
 
-        await message.reply(reply_text)
+        await message.reply(reply_parts[0])
+        for part in reply_parts[1:]:
+            await message.answer(part)
+
         self._cooldown.mark_reply(message.chat.id)
         await self._memory.store_assistant_message(
             chat_id=message.chat.id,
             user_id=self._bot_id,
-            content=reply_text,
+            content=reply_text.strip(),
         )
         if selection.is_special_user:
             await self._relationship.record_interaction(message.from_user.id)
@@ -155,12 +221,20 @@ class ResponseService:
 
         return trigger
 
-    @staticmethod
-    def _sanitize_reply(text: str) -> str:
-        cleaned = text.strip()
-        if len(cleaned) > MAX_REPLY_CHARS:
-            cleaned = cleaned[:MAX_REPLY_CHARS].rstrip() + "…"
-        return cleaned
+    async def _is_chat_active(self, chat_id: int) -> bool:
+        if self._settings.active_chat_min_messages <= 0:
+            return True
+
+        recent = await self._memory.get_recent_messages(chat_id)
+        threshold = datetime.now(UTC) - timedelta(
+            seconds=self._settings.active_chat_window_seconds
+        )
+        count = sum(
+            1
+            for m in recent
+            if m.created_at is not None and m.created_at >= threshold
+        )
+        return count >= self._settings.active_chat_min_messages
 
     async def _build_history(self, chat_id: int) -> list[ChatMessage]:
         stored_messages = await self._memory.get_recent_messages(chat_id)

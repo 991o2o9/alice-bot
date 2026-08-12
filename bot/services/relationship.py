@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass
 
@@ -13,6 +14,7 @@ from bot.services.prompts import AssembledPrompt, PromptService, get_prompts
 logger = logging.getLogger(__name__)
 
 BOT_NAME_SETTING_KEY = "bot_name"
+MUTED_CHATS_SETTING_KEY = "muted_chats"
 
 STAGE_NAMES = {
     0: "Acquaintance",
@@ -70,6 +72,30 @@ class RelationshipService:
         await self._db.set_setting(BOT_NAME_SETTING_KEY, cleaned)
         logger.info("Bot name updated to %r", cleaned)
         return cleaned
+
+    async def get_muted_chats(self) -> set[int]:
+        stored = await self._db.get_setting(MUTED_CHATS_SETTING_KEY)
+        if not stored:
+            return set()
+        return set(json.loads(stored))
+
+    async def _set_muted_chats(self, chats: set[int]) -> None:
+        await self._db.set_setting(MUTED_CHATS_SETTING_KEY, json.dumps(sorted(chats)))
+
+    async def mute_chat(self, chat_id: int) -> None:
+        chats = await self.get_muted_chats()
+        chats.add(chat_id)
+        await self._set_muted_chats(chats)
+        logger.info("Chat %s muted", chat_id)
+
+    async def unmute_chat(self, chat_id: int) -> None:
+        chats = await self.get_muted_chats()
+        chats.discard(chat_id)
+        await self._set_muted_chats(chats)
+        logger.info("Chat %s unmuted", chat_id)
+
+    async def is_chat_muted(self, chat_id: int) -> bool:
+        return chat_id in await self.get_muted_chats()
 
     async def get_special_user_id(self) -> int | None:
         state = await self.get_state()
