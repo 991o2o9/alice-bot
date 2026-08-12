@@ -77,6 +77,18 @@ class MemoryService:
     ) -> Participant:
         return await self._db.upsert_participant(user_id, display_name)
 
+    async def get_display_name(self, user_id: int) -> str:
+        participant = await self._db.get_participant(user_id)
+        if participant and participant.display_name:
+            return participant.display_name
+        return str(user_id)
+
+    async def get_participant(self, user_id: int) -> Participant | None:
+        return await self._db.get_participant(user_id)
+
+    async def get_extracted_facts(self, user_id: int) -> list[ExtractedFact]:
+        return await self._db.get_extracted_facts(user_id)
+
     async def add_participant_fact(self, user_id: int, fact: str) -> bool:
         return await self._db.append_participant_fact(user_id, fact)
 

@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     ollama_model: str = Field(default="qwen2.5:7b", alias="OLLAMA_MODEL")
     ollama_vision_model: str = Field(default="moondream", alias="OLLAMA_VISION_MODEL")
     ollama_timeout: float = Field(default=120.0, alias="OLLAMA_TIMEOUT")
+    ollama_max_tokens: int = Field(default=300, alias="OLLAMA_MAX_TOKENS")
 
     # Database
     database_path: Path = Field(
@@ -81,6 +82,13 @@ class Settings(BaseSettings):
             raise ValueError("OLLAMA_TIMEOUT must be greater than 0")
         return value
 
+    @field_validator("ollama_max_tokens")
+    @classmethod
+    def validate_ollama_max_tokens(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("OLLAMA_MAX_TOKENS must be greater than 0")
+        return value
+
     @field_validator("short_term_memory_size")
     @classmethod
     def validate_short_term_memory_size(cls, value: int) -> int:
@@ -131,6 +139,7 @@ class Settings(BaseSettings):
             "ollama_model": self.ollama_model,
             "ollama_vision_model": self.ollama_vision_model,
             "ollama_timeout": self.ollama_timeout,
+            "ollama_max_tokens": self.ollama_max_tokens,
             "log_level": self.log_level,
             "short_term_memory_size": self.short_term_memory_size,
             "reply_cooldown_seconds": self.reply_cooldown_seconds,

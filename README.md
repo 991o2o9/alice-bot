@@ -121,6 +121,7 @@ All settings are read from environment variables. See [.env.example](.env.exampl
 | `OLLAMA_MODEL` | `qwen2.5:7b` | Chat model |
 | `OLLAMA_VISION_MODEL` | `moondream` | Vision model |
 | `OLLAMA_TIMEOUT` | `120` | Ollama request timeout (seconds) |
+| `OLLAMA_MAX_TOKENS` | `300` | Max tokens generated per reply |
 | `DATABASE_PATH` | `data/bot_memory.db` | SQLite database path |
 | `LOG_LEVEL` | `INFO` | Logging level |
 | `SHORT_TERM_MEMORY_SIZE` | `20` | Short-term memory window |
@@ -147,4 +148,4 @@ data/                 # SQLite database (created at runtime)
 
 ## What's Next
 
-Development follows [ROADMAP.md](ROADMAP.md). Phases 0–3 are complete. Next up: **Phase 4 — Ollama Integration (LLM Brain)**.
+Development follows [ROADMAP.md](ROADMAP.md). Phases 0–4 are complete. Next up: **Phase 5 — Media Understanding (Photos & Videos)**.

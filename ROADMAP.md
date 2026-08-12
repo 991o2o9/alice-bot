@@ -2,7 +2,7 @@
 
 > **Last updated:** August 12, 2026  
 > **Specification:** [alice.md](alice.md)  
-> **Status:** Phase 3 complete — ready for Phase 4
+> **Status:** Phase 4 complete — ready for Phase 5
 
 This document is the primary development plan for Alice Bot. Each phase includes concrete tasks, affected modules, dependencies, and Definition of Done (DoD) criteria. Use the checkboxes to track progress as work is completed.
 
@@ -10,7 +10,7 @@ This document is the primary development plan for Alice Bot. Each phase includes
 
 ## Current Status
 
-The repository has **memory, relationship stages, prompts, and group trigger logic**. The bot greets groups, evaluates when to reply, and selects prompts — but does not yet call Ollama for real replies (unless `DEBUG_TRIGGERS=true`).
+The repository has **memory, relationship stages, prompts, group trigger logic, and real Ollama-backed replies**. The bot greets groups, evaluates when to reply, selects prompts, calls Ollama for a response, sends it, and extracts long-term facts in the background (unless `DEBUG_TRIGGERS=true`, which still short-circuits to a debug reply instead of calling the LLM).
 
 ### What is implemented
 
@@ -19,16 +19,16 @@ The repository has **memory, relationship stages, prompts, and group trigger log
 | Project structure | ✅ Done | Matches [alice.md](alice.md) layout: `bot/handlers/`, `services/`, `database/`, `prompts/` |
 | Dependencies | ✅ Done | `requirements.txt`: aiogram 3.x, aiosqlite, python-dotenv, aiohttp, pydantic-settings |
 | Configuration | ✅ Done | `bot/config.py` with pydantic-settings validation; full `.env.example` |
-| Entry point | ✅ Done | `bot/main.py` — startup/shutdown hooks, graceful polling stop |
+| Entry point | ✅ Done | `bot/main.py` — startup/shutdown hooks, graceful polling stop, Ollama health check |
 | Private commands | ✅ Partial | Owner commands for setup, memory, stages |
 | Logging | ✅ Done | `bot/logging_config.py` with `LOG_LEVEL` env control |
 | Docker | ✅ Done | `Dockerfile`, `docker-compose.yml`, `.dockerignore`, Makefile |
 | Prompts | ✅ Done | `base.txt`, stages 0–4, `friendly.txt`, `fact_extraction.txt` |
 | Database | ✅ Done | SQLite schema, aiosqlite layer, auto-init on startup |
-| Services | ⬜ Partial | memory, prompts, relationship, triggers, cooldown, response done; llm/vision stubs |
+| Services | ✅ Done | memory, prompts, relationship, triggers, cooldown, response, llm done; vision stub (Phase 5) |
 | Group handlers | ✅ Done | Greeting on join, text/media trigger pipeline |
 | Owner commands (full set) | ⬜ Partial | Stage/memory commands done; `/stats` in Phase 6 |
-| Ollama integration | ⬜ Missing | Config keys exist, no LLM service yet |
+| Ollama integration | ✅ Done | `bot/services/llm.py` — chat completion, retries, health check, fact extraction |
 | Tests | ✅ Partial | `tests/test_prompts.py`, `tests/test_triggers.py` |
 
 ### Existing file inventory
@@ -331,35 +331,35 @@ Alice is a **Telegram group companion bot** powered by a **local LLM (Ollama)** 
 
 **LLM service**
 
-- [ ] Implement `bot/services/llm.py`:
-  - [ ] Async HTTP client for Ollama API (`/api/chat` or `/api/generate`)
-  - [ ] Configurable model, base URL, timeout, max tokens
-  - [ ] `generate_reply(system_prompt, messages, user_message)` → str
-  - [ ] Retry with exponential backoff on transient failures
-  - [ ] Timeout handling — fallback message or silent skip (configurable)
-- [ ] Health check: verify Ollama reachable on startup (warn if not)
+- [x] Implement `bot/services/llm.py`:
+  - [x] Async HTTP client for Ollama API (`/api/chat` or `/api/generate`)
+  - [x] Configurable model, base URL, timeout, max tokens
+  - [x] `generate_reply(system_prompt, messages, user_message)` → str
+  - [x] Retry with exponential backoff on transient failures
+  - [x] Timeout handling — fallback message or silent skip (configurable)
+- [x] Health check: verify Ollama reachable on startup (warn if not)
 
 **Context assembly**
 
-- [ ] Build chat message list for Ollama from short-term memory
-- [ ] Inject long-term facts about the sender into system prompt
-- [ ] Inject media description placeholder (filled in Phase 5)
+- [x] Build chat message list for Ollama from short-term memory
+- [x] Inject long-term facts about the sender into system prompt
+- [ ] Inject media description placeholder (filled in Phase 5 — vision not implemented yet)
 
 **Fact extraction**
 
-- [ ] After each bot reply (or periodically), call LLM with `fact_extraction.txt` prompt
-- [ ] Parse and store extracted facts via memory service
-- [ ] Deduplicate similar facts
+- [x] After each bot reply (or periodically), call LLM with `fact_extraction.txt` prompt
+- [x] Parse and store extracted facts via memory service
+- [x] Deduplicate similar facts
 
 **Integration**
 
-- [ ] Wire `response.py` to call `llm.generate_reply()` and send result to chat
-- [ ] Update interaction counter and check auto stage-up after successful reply
-- [ ] Handle empty/toxic/too-long responses (truncate, sanitize)
+- [x] Wire `response.py` to call `llm.generate_reply()` and send result to chat
+- [x] Update interaction counter and check auto stage-up after successful reply
+- [x] Handle empty/toxic/too-long responses (truncate, sanitize)
 
 **Dependencies**
 
-- [ ] Add any missing HTTP client deps if not covered by aiohttp (Ollama uses REST)
+- [x] Add any missing HTTP client deps if not covered by aiohttp (Ollama uses REST) — none needed, `aiohttp` already present
 
 #### Files / modules
 
@@ -372,12 +372,12 @@ Alice is a **Telegram group companion bot** powered by a **local LLM (Ollama)** 
 
 #### Definition of Done
 
-- [ ] Bot generates real AI replies in group when triggered
-- [ ] System prompt reflects stage and user identity correctly
-- [ ] Recent chat history included in LLM context
-- [ ] Facts extracted and stored after conversations
-- [ ] Ollama downtime handled gracefully (logged, no crash)
-- [ ] Timeouts configurable and respected
+- [x] Bot generates real AI replies in group when triggered
+- [x] System prompt reflects stage and user identity correctly
+- [x] Recent chat history included in LLM context
+- [x] Facts extracted and stored after conversations
+- [x] Ollama downtime handled gracefully (logged, no crash)
+- [x] Timeouts configurable and respected
 
 ---
 
@@ -699,7 +699,7 @@ Commands from [alice.md](alice.md) — all owner-only, private chat:
 | 1 | Database & Memory | `[x]` Complete |
 | 2 | Stages & Prompts | `[x]` Complete |
 | 3 | Group Logic & Triggers | `[x]` Complete |
-| 4 | Ollama / LLM | `[ ]` Not started |
+| 4 | Ollama / LLM | `[x]` Complete (media description injection deferred to Phase 5) |
 | 5 | Media Understanding | `[ ]` Not started |
 | 6 | Polish & Owner UX | `[ ]` Not started |
 | 7 | Production (optional) | `[ ]` Not started |
@@ -707,7 +707,7 @@ Commands from [alice.md](alice.md) — all owner-only, private chat:
 ### Quick stats
 
 - **Total phases:** 8 (including skeleton)
-- **Phases complete:** 5 (skeleton + Phases 0–3)
+- **Phases complete:** 6 (skeleton + Phases 0–4)
 - **Estimated core path:** Phases 0 → 6 (Phase 7 optional)
 
 ---
