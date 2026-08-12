@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     ollama_timeout: float = Field(default=120.0, alias="OLLAMA_TIMEOUT")
     ollama_max_tokens: int = Field(default=300, alias="OLLAMA_MAX_TOKENS")
 
+    # Media (Phase 5+)
+    max_video_duration_seconds: int = Field(
+        default=60, alias="MAX_VIDEO_DURATION_SECONDS"
+    )
+    max_video_frames: int = Field(default=3, alias="MAX_VIDEO_FRAMES")
+
     # Database
     database_path: Path = Field(
         default=BASE_DIR / "data" / "bot_memory.db", alias="DATABASE_PATH"
@@ -89,6 +95,20 @@ class Settings(BaseSettings):
             raise ValueError("OLLAMA_MAX_TOKENS must be greater than 0")
         return value
 
+    @field_validator("max_video_duration_seconds")
+    @classmethod
+    def validate_max_video_duration(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("MAX_VIDEO_DURATION_SECONDS must be greater than 0")
+        return value
+
+    @field_validator("max_video_frames")
+    @classmethod
+    def validate_max_video_frames(cls, value: int) -> int:
+        if not 1 <= value <= 10:
+            raise ValueError("MAX_VIDEO_FRAMES must be between 1 and 10")
+        return value
+
     @field_validator("short_term_memory_size")
     @classmethod
     def validate_short_term_memory_size(cls, value: int) -> int:
@@ -140,6 +160,8 @@ class Settings(BaseSettings):
             "ollama_vision_model": self.ollama_vision_model,
             "ollama_timeout": self.ollama_timeout,
             "ollama_max_tokens": self.ollama_max_tokens,
+            "max_video_duration_seconds": self.max_video_duration_seconds,
+            "max_video_frames": self.max_video_frames,
             "log_level": self.log_level,
             "short_term_memory_size": self.short_term_memory_size,
             "reply_cooldown_seconds": self.reply_cooldown_seconds,

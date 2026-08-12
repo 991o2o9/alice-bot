@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Alice Bot is a Telegram group companion bot built on **aiogram 3.x**, powered by a **local Ollama LLM**. It chats with everyone in a group in a friendly tone, but develops a gradual romantic/flirty relationship (stages 0–4) with one designated "special" user. Full product spec: `alice.md`. Development plan and current phase status: `ROADMAP.md` (check this file to see what's implemented vs. stubbed — Phases 0–3 are done, Phase 4 (Ollama integration) is in progress, Phases 5–7 are not started).
+Alice Bot is a Telegram group companion bot built on **aiogram 3.x**, powered by a **local Ollama LLM** (chat + vision). It chats with everyone in a group in a friendly tone, but develops a gradual romantic/flirty relationship (stages 0–4) with one designated "special" user. Full product spec: `alice.md`. Development plan and current phase status: `ROADMAP.md` (check this file to see what's implemented vs. stubbed — Phases 0–5 are done, Phases 6–7 are not started).
 
 ## Commands
 
@@ -37,15 +37,18 @@ There is no linter/formatter/type-checker configured in this repo yet.
 **Startup wiring order** (see `bot/main.py:on_startup`), because later services depend on earlier ones:
 ```
 init_db → init_prompts → init_memory(db, settings) → init_relationship(db, settings, prompts)
-        → init_cooldown → init_response(settings, memory, relationship, cooldown)
+        → init_cooldown → init_llm → init_vision → init_response(settings, memory, relationship, cooldown, llm)
 ```
 
-**Response pipeline** (`bot/services/response.py: ResponseService.process_message`) — the core orchestration, called from group handlers on every incoming message:
+**Response pipeline** (`bot/services/response.py: ResponseService.process_message`) — the core orchestration, called from `group`/`media` handlers on every incoming message:
 1. `triggers.evaluate_trigger()` decides if a reply is warranted (bot mention, name mention, question heuristics, media, or low-probability random interjection — weighted 3x if the special user is speaking).
 2. `cooldown.CooldownService` gates the reply against `REPLY_COOLDOWN_SECONDS` (per-chat).
-3. `relationship.get_prompt_for_user()` picks the system prompt: if the sender is the special user, `base.txt` + `stages/stage_N.txt` for their current stage; otherwise `base.txt` + `friendly.txt`.
-4. If the sender is special, `relationship.record_interaction()` bumps their interaction counter and may auto-advance the stage (thresholds in `relationship.py: STAGE_UP_THRESHOLDS`).
-5. **Phase 4 TODO**: the actual Ollama call and message send are not yet wired — currently this step is a no-op unless `DEBUG_TRIGGERS=true`, in which case it replies with trigger/stage debug info instead of a real LLM response. When implementing this step, `bot/services/llm.py` is currently a stub.
+3. `relationship.get_prompt_for_user()` picks the system prompt: if the sender is the special user, `base.txt` + `stages/stage_N.txt` for their current stage; otherwise `base.txt` + `friendly.txt`, plus an extra-context block of known facts about the sender.
+4. If `DEBUG_TRIGGERS=true`, short-circuits to a debug reply (trigger/stage info) instead of calling the LLM.
+5. Otherwise builds group-chat history from short-term memory (each line labeled `DisplayName: content` so the model can follow multi-person context), appends a media description if the trigger came from a photo/video (see below), and calls `llm.generate_reply()`. The reply is sanitized/truncated, sent, persisted as an assistant message, and only *then* does `relationship.record_interaction()` bump the special user's counter (not before generation — a failed LLM call must not count as an interaction).
+6. After a real (non-debug) reply, a background task (`ResponseService._extract_facts`) calls the LLM again with `fact_extraction.txt` and stores any new facts via the memory service.
+
+**Media understanding** (`bot/services/vision.py`, `bot/handlers/media.py`): photo/video/animation messages in groups are handled by their own router, separate from `group.py`'s text/document router (registered before `group_router` in `main.py`, but they match disjoint message types so ordering only matters for clarity). Photos are downloaded in-memory and described directly; videos are downloaded to a `tempfile.TemporaryDirectory()`, key frames pulled via an `ffmpeg` subprocess (`fps=1/N`, capped at `MAX_VIDEO_FRAMES`), each frame described, and the descriptions combined. The resulting description is passed into `response.process_message(message, is_media=True, media_description=...)`, which folds it into the LLM's user-turn content as `[shared media] <description>`. Oversized files (`MAX_DOWNLOAD_BYTES`, Telegram's 20MB cap) and overlong videos (`MAX_VIDEO_DURATION_SECONDS`) are skipped before download. Vision/ffmpeg failures are logged and the bot silently skips the reply — never crashes.
 
 **Prompts are files, not code** (`bot/prompts/`): `base.txt` (personality/boundaries), `friendly.txt` (non-special-user tone), `stages/stage_0.txt`…`stage_4.txt` (per-stage romantic tone), `fact_extraction.txt` (template for the not-yet-implemented LLM fact-extraction step). `PromptService` (`bot/services/prompts.py`) loads and caches these by path and assembles `base + mode-specific` text; edit prompt files directly rather than embedding copy in Python.
 
@@ -57,12 +60,12 @@ init_db → init_prompts → init_memory(db, settings) → init_relationship(db,
 
 ### aiogram 3 conventions to follow
 
-- One `Router` per domain (`commands`, `group`, `media`), included in `dp` inside `bot/main.py`, not registered ad hoc elsewhere.
+- One `Router` per domain (`commands`, `group`, `media`), included in `dp` inside `bot/main.py`, not registered ad hoc elsewhere. `media_router` owns photo/video/animation; `group_router` owns text and (unsupported-for-vision) documents — keep them disjoint to avoid double-handling the same update.
 - Owner-only handlers use `OwnerFilter()` as an additional filter, not manual `if user.id != OWNER_ID` checks inside the handler body.
 - Prefer `aiogram 3.x` async patterns throughout (do not introduce aiogram 2.x idioms — the whole codebase is aiogram 3).
 
 ### Security/robustness invariants
 
 - Never log `BOT_TOKEN` or full prompt contents at INFO level (`Settings.log_summary()` intentionally excludes the token).
-- Ollama/DB/Telegram failures must be caught and logged — the bot should stay alive (this matters especially once Phase 4/5 add network calls to Ollama).
+- Ollama/vision/DB/Telegram failures must be caught and logged — the bot should stay alive; `llm.py`/`vision.py` retry transient HTTP failures with exponential backoff before giving up.
 - Owner commands must reject non-owner users via `OwnerFilter`, not an in-handler check.

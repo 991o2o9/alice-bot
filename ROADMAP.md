@@ -2,7 +2,7 @@
 
 > **Last updated:** August 12, 2026  
 > **Specification:** [alice.md](alice.md)  
-> **Status:** Phase 4 complete — ready for Phase 5
+> **Status:** Phase 5 complete — ready for Phase 6
 
 This document is the primary development plan for Alice Bot. Each phase includes concrete tasks, affected modules, dependencies, and Definition of Done (DoD) criteria. Use the checkboxes to track progress as work is completed.
 
@@ -10,7 +10,7 @@ This document is the primary development plan for Alice Bot. Each phase includes
 
 ## Current Status
 
-The repository has **memory, relationship stages, prompts, group trigger logic, and real Ollama-backed replies**. The bot greets groups, evaluates when to reply, selects prompts, calls Ollama for a response, sends it, and extracts long-term facts in the background (unless `DEBUG_TRIGGERS=true`, which still short-circuits to a debug reply instead of calling the LLM).
+The repository has **memory, relationship stages, prompts, group trigger logic, real Ollama-backed replies, and photo/video understanding**. The bot greets groups, evaluates when to reply, selects prompts, describes photos/videos via a vision model when relevant, calls Ollama for a response, sends it, and extracts long-term facts in the background (unless `DEBUG_TRIGGERS=true`, which still short-circuits to a debug reply instead of calling the LLM).
 
 ### What is implemented
 
@@ -22,13 +22,15 @@ The repository has **memory, relationship stages, prompts, group trigger logic, 
 | Entry point | ✅ Done | `bot/main.py` — startup/shutdown hooks, graceful polling stop, Ollama health check |
 | Private commands | ✅ Partial | Owner commands for setup, memory, stages |
 | Logging | ✅ Done | `bot/logging_config.py` with `LOG_LEVEL` env control |
-| Docker | ✅ Done | `Dockerfile`, `docker-compose.yml`, `.dockerignore`, Makefile |
+| Docker | ✅ Done | `Dockerfile` (incl. ffmpeg), `docker-compose.yml`, `.dockerignore`, Makefile |
 | Prompts | ✅ Done | `base.txt`, stages 0–4, `friendly.txt`, `fact_extraction.txt` |
 | Database | ✅ Done | SQLite schema, aiosqlite layer, auto-init on startup |
-| Services | ✅ Done | memory, prompts, relationship, triggers, cooldown, response, llm done; vision stub (Phase 5) |
+| Services | ✅ Done | memory, prompts, relationship, triggers, cooldown, response, llm, vision all done |
 | Group handlers | ✅ Done | Greeting on join, text/media trigger pipeline |
+| Media handlers | ✅ Done | `bot/handlers/media.py` — photo + video/animation, ffmpeg frame extraction |
 | Owner commands (full set) | ⬜ Partial | Stage/memory commands done; `/stats` in Phase 6 |
 | Ollama integration | ✅ Done | `bot/services/llm.py` — chat completion, retries, health check, fact extraction |
+| Vision integration | ✅ Done | `bot/services/vision.py` — image/video-frame description, retries |
 | Tests | ✅ Partial | `tests/test_prompts.py`, `tests/test_triggers.py` |
 
 ### Existing file inventory
@@ -391,35 +393,35 @@ Alice is a **Telegram group companion bot** powered by a **local LLM (Ollama)** 
 
 **Vision service**
 
-- [ ] Implement `bot/services/vision.py`:
-  - [ ] Download photo from Telegram (aiogram `bot.download`)
-  - [ ] Send image to Ollama vision model (`moondream` / `llava`)
-  - [ ] Return concise text description
-- [ ] Handle unsupported formats, oversized files, download failures
+- [x] Implement `bot/services/vision.py`:
+  - [x] Download photo from Telegram (aiogram `bot.download`)
+  - [x] Send image to Ollama vision model (`moondream` / `llava`)
+  - [x] Return concise text description
+- [x] Handle unsupported formats, oversized files, download failures
 
 **Photo handler**
 
-- [ ] Implement photo handling in `bot/handlers/media.py`
-- [ ] On photo in group: describe → pass to response pipeline → reply
+- [x] Implement photo handling in `bot/handlers/media.py`
+- [x] On photo in group: describe → pass to response pipeline → reply
 
 **Video handler**
 
-- [ ] Download video from Telegram
-- [ ] Extract key frames via `ffmpeg` (subprocess or ffmpeg-python)
-- [ ] Describe each frame via vision service
-- [ ] Combine frame descriptions into single summary for LLM
-- [ ] Document ffmpeg as system dependency in README
+- [x] Download video from Telegram
+- [x] Extract key frames via `ffmpeg` (subprocess)
+- [x] Describe each frame via vision service
+- [x] Combine frame descriptions into single summary for LLM
+- [x] Document ffmpeg as system dependency in README
 
 **Integration**
 
-- [ ] Inject media description into LLM context in `response.py`
-- [ ] Ensure media messages trigger reply even when text trigger would not fire
+- [x] Inject media description into LLM context in `response.py`
+- [x] Ensure media messages trigger reply even when text trigger would not fire
 
 **Infrastructure**
 
-- [ ] Add ffmpeg to Dockerfile (Phase 0 image)
-- [ ] Add temp file cleanup for downloads and extracted frames
-- [ ] Config: max video duration, max frames to extract, vision model name
+- [x] Add ffmpeg to Dockerfile (Phase 0 image)
+- [x] Add temp file cleanup for downloads and extracted frames
+- [x] Config: max video duration, max frames to extract, vision model name
 
 #### Files / modules
 
@@ -431,11 +433,11 @@ Alice is a **Telegram group companion bot** powered by a **local LLM (Ollama)** 
 
 #### Definition of Done
 
-- [ ] Bot describes and reacts to photos in group chat
-- [ ] Bot describes and reacts to short videos (multi-frame summary)
-- [ ] Temp files cleaned up after processing
-- [ ] Vision failures do not crash bot; user sees graceful fallback or silence
-- [ ] ffmpeg documented and available in Docker image
+- [x] Bot describes and reacts to photos in group chat
+- [x] Bot describes and reacts to short videos (multi-frame summary)
+- [x] Temp files cleaned up after processing (`tempfile.TemporaryDirectory`)
+- [x] Vision failures do not crash bot; user sees graceful fallback or silence
+- [x] ffmpeg documented and available in Docker image
 
 ---
 
@@ -700,14 +702,14 @@ Commands from [alice.md](alice.md) — all owner-only, private chat:
 | 2 | Stages & Prompts | `[x]` Complete |
 | 3 | Group Logic & Triggers | `[x]` Complete |
 | 4 | Ollama / LLM | `[x]` Complete (media description injection deferred to Phase 5) |
-| 5 | Media Understanding | `[ ]` Not started |
+| 5 | Media Understanding | `[x]` Complete |
 | 6 | Polish & Owner UX | `[ ]` Not started |
 | 7 | Production (optional) | `[ ]` Not started |
 
 ### Quick stats
 
 - **Total phases:** 8 (including skeleton)
-- **Phases complete:** 6 (skeleton + Phases 0–4)
+- **Phases complete:** 7 (skeleton + Phases 0–5)
 - **Estimated core path:** Phases 0 → 6 (Phase 7 optional)
 
 ---
