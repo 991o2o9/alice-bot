@@ -7,7 +7,7 @@ See [alice.md](alice.md) for the full specification and [ROADMAP.md](ROADMAP.md)
 
 - Python 3.11+
 - Bot token from [@BotFather](https://t.me/BotFather)
-- (Later phases) [Ollama](https://ollama.com/) running locally
+- (Phase 4+) [Ollama](https://ollama.com/) running locally
 
 ## Quick Start (Local)
 
@@ -41,11 +41,27 @@ Or use the Makefile:
 make run
 ```
 
-5. Message the bot in private chat:
-   - `/start` — welcome message
-   - `/id` — show your Telegram ID
-   - `/memory` — view stored memory (owner only)
-   - `/clear_memory confirm` — wipe long-term memory (owner only)
+5. Message the bot in private chat (owner commands):
+
+| Command | Description |
+|---------|-------------|
+| `/start` | Welcome + command list |
+| `/id` | Show your Telegram ID |
+| `/set_special <user_id>` | Set romantic target user |
+| `/stage` | Show relationship stage |
+| `/stage_up` / `/stage_down` | Adjust stage manually |
+| `/set_name <name>` | Bot name for group triggers |
+| `/memory` | View stored memory |
+| `/clear_memory confirm` | Wipe long-term memory |
+
+6. Add the bot to a group. It will greet members on join.  
+   Set `DEBUG_TRIGGERS=true` in `.env` to see trigger debug replies in groups.
+
+## Testing
+
+```bash
+python -m unittest discover -s tests -v
+```
 
 ## Docker
 
@@ -110,6 +126,7 @@ All settings are read from environment variables. See [.env.example](.env.exampl
 | `SHORT_TERM_MEMORY_SIZE` | `20` | Short-term memory window |
 | `REPLY_COOLDOWN_SECONDS` | `30` | Min seconds between replies |
 | `RANDOM_REPLY_PROBABILITY` | `0.05` | Random interjection probability |
+| `DEBUG_TRIGGERS` | `false` | Reply with trigger debug info in groups |
 
 ## Project Structure
 
@@ -118,13 +135,16 @@ bot/
 ├── main.py           # Entry point
 ├── config.py         # Settings from .env
 ├── logging_config.py # Logging setup
-├── handlers/         # Message handlers
-├── services/         # LLM, vision, memory, relationship stages
+├── handlers/         # commands (private), group (groups)
+├── services/         # memory, prompts, relationship, triggers, response
 ├── database/         # SQLite layer
+├── filters/          # owner filter
+├── middlewares/      # memory persistence
 └── prompts/          # System prompts
+tests/                # Unit tests
 data/                 # SQLite database (created at runtime)
 ```
 
 ## What's Next
 
-Development follows [ROADMAP.md](ROADMAP.md). Phase 1 (database & memory) is complete. Next up: **Phase 2 — Relationship Stages & Prompt System**.
+Development follows [ROADMAP.md](ROADMAP.md). Phases 0–3 are complete. Next up: **Phase 4 — Ollama Integration (LLM Brain)**.

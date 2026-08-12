@@ -2,7 +2,7 @@
 
 > **Last updated:** August 12, 2026  
 > **Specification:** [alice.md](alice.md)  
-> **Status:** Phase 1 complete — ready for Phase 2
+> **Status:** Phase 3 complete — ready for Phase 4
 
 This document is the primary development plan for Alice Bot. Each phase includes concrete tasks, affected modules, dependencies, and Definition of Done (DoD) criteria. Use the checkboxes to track progress as work is completed.
 
@@ -10,7 +10,7 @@ This document is the primary development plan for Alice Bot. Each phase includes
 
 ## Current Status
 
-The repository contains a **minimal project skeleton** — enough to connect to Telegram and run basic owner commands in private chat. No AI, memory, group logic, or media handling exists yet.
+The repository has **memory, relationship stages, prompts, and group trigger logic**. The bot greets groups, evaluates when to reply, and selects prompts — but does not yet call Ollama for real replies (unless `DEBUG_TRIGGERS=true`).
 
 ### What is implemented
 
@@ -20,16 +20,16 @@ The repository contains a **minimal project skeleton** — enough to connect to 
 | Dependencies | ✅ Done | `requirements.txt`: aiogram 3.x, aiosqlite, python-dotenv, aiohttp, pydantic-settings |
 | Configuration | ✅ Done | `bot/config.py` with pydantic-settings validation; full `.env.example` |
 | Entry point | ✅ Done | `bot/main.py` — startup/shutdown hooks, graceful polling stop |
-| Private commands | ✅ Partial | `/start`, `/id` in English (private chat only) |
+| Private commands | ✅ Partial | Owner commands for setup, memory, stages |
 | Logging | ✅ Done | `bot/logging_config.py` with `LOG_LEVEL` env control |
 | Docker | ✅ Done | `Dockerfile`, `docker-compose.yml`, `.dockerignore`, Makefile |
-| Prompts | ⬜ Stub | `bot/prompts/` files exist with TODO placeholders |
+| Prompts | ✅ Done | `base.txt`, stages 0–4, `friendly.txt`, `fact_extraction.txt` |
 | Database | ✅ Done | SQLite schema, aiosqlite layer, auto-init on startup |
-| Services | ⬜ Partial | `memory.py` done; `llm`, `vision`, `relationship` still stubs |
-| Group handlers | ⬜ Stub | `group.py`, `media.py` — empty |
-| Owner commands (full set) | ⬜ Partial | `/memory`, `/clear_memory` done; rest in later phases |
-| Ollama integration | ⬜ Missing | Config keys exist, no service implementation |
-| Tests | ⬜ Missing | No test suite |
+| Services | ⬜ Partial | memory, prompts, relationship, triggers, cooldown, response done; llm/vision stubs |
+| Group handlers | ✅ Done | Greeting on join, text/media trigger pipeline |
+| Owner commands (full set) | ⬜ Partial | Stage/memory commands done; `/stats` in Phase 6 |
+| Ollama integration | ⬜ Missing | Config keys exist, no LLM service yet |
+| Tests | ✅ Partial | `tests/test_prompts.py`, `tests/test_triggers.py` |
 
 ### Existing file inventory
 
@@ -207,32 +207,32 @@ Alice is a **Telegram group companion bot** powered by a **local LLM (Ollama)** 
 
 **Prompt files**
 
-- [ ] Write `bot/prompts/base.txt` — bot personality (name, age, character, speech style, boundaries)
-- [ ] Write `bot/prompts/stages/stage_0.txt` … `stage_4.txt` — stage-specific instructions
-- [ ] Write `bot/prompts/fact_extraction.txt` — template for LLM fact extraction (used in Phase 4)
-- [ ] Create `bot/services/prompts.py` — load, cache, and assemble prompts
+- [x] Write `bot/prompts/base.txt` — bot personality (name, age, character, speech style, boundaries)
+- [x] Write `bot/prompts/stages/stage_0.txt` … `stage_4.txt` — stage-specific instructions
+- [x] Write `bot/prompts/fact_extraction.txt` — template for LLM fact extraction (used in Phase 4)
+- [x] Create `bot/services/prompts.py` — load, cache, and assemble prompts
 
 **Relationship service**
 
-- [ ] Implement `bot/services/relationship.py`:
-  - [ ] Get/set `special_user_id`
-  - [ ] Get/set current stage (0–4)
-  - [ ] Increment interaction counter on relevant messages
-  - [ ] Auto stage-up logic based on message count thresholds (from spec)
-  - [ ] Manual stage up/down override
-  - [ ] `get_prompt_for_user(user_id)` → base + stage prompt or base + friendly prompt
+- [x] Implement `bot/services/relationship.py`:
+  - [x] Get/set `special_user_id`
+  - [x] Get/set current stage (0–4)
+  - [x] Increment interaction counter on relevant messages
+  - [x] Auto stage-up logic based on message count thresholds (from spec)
+  - [x] Manual stage up/down override
+  - [x] `get_prompt_for_user(user_id)` → base + stage prompt or base + friendly prompt
 
 **Owner commands**
 
-- [ ] `/set_special <user_id>` — designate the romantic target
-- [ ] `/stage` — show current stage name, number, interaction count
-- [ ] `/stage_up` / `/stage_down` — manual stage adjustment (clamp 0–4)
-- [ ] `/set_name Name` — update bot display name for name-based triggers (persist to DB + config)
+- [x] `/set_special <user_id>` — designate the romantic target
+- [x] `/stage` — show current stage name, number, interaction count
+- [x] `/stage_up` / `/stage_down` — manual stage adjustment (clamp 0–4)
+- [x] `/set_name Name` — update bot display name for name-based triggers (persist to DB + config)
 
 **Integration (without full LLM yet)**
 
-- [ ] Unit-test prompt selection: special user at stage 2 gets stage_2 prompt; others get friendly variant
-- [ ] Log selected prompt/stage on each would-be response (dry-run until Phase 4)
+- [x] Unit-test prompt selection: special user at stage 2 gets stage_2 prompt; others get friendly variant
+- [x] Log selected prompt/stage on each would-be response (dry-run until Phase 4)
 
 #### Files / modules
 
@@ -245,11 +245,11 @@ Alice is a **Telegram group companion bot** powered by a **local LLM (Ollama)** 
 
 #### Definition of Done
 
-- [ ] Owner can set special user and view/adjust stage via commands
-- [ ] Stage auto-increments when interaction thresholds are met
-- [ ] Prompt assembly returns correct template for special vs regular users
-- [ ] Bot name stored and retrievable for trigger matching (Phase 3)
-- [ ] All five stage prompt files contain usable content (not placeholders)
+- [x] Owner can set special user and view/adjust stage via commands
+- [x] Stage auto-increments when interaction thresholds are met
+- [x] Prompt assembly returns correct template for special vs regular users
+- [x] Bot name stored and retrievable for trigger matching (Phase 3)
+- [x] All five stage prompt files contain usable content (not placeholders)
 
 ---
 
@@ -263,43 +263,43 @@ Alice is a **Telegram group companion bot** powered by a **local LLM (Ollama)** 
 
 **Group handlers**
 
-- [ ] Implement `bot/handlers/group.py` router and register in `main.py`
-- [ ] Handle `chat_member` / bot added to group → send greeting message (from spec)
-- [ ] Handle incoming group text messages through a unified pipeline
+- [x] Implement `bot/handlers/group.py` router and register in `main.py`
+- [x] Handle `chat_member` / bot added to group → send greeting message (from spec)
+- [x] Handle incoming group text messages through a unified pipeline
 
 **Trigger engine**
 
-- [ ] Create `bot/services/triggers.py`:
-  - [ ] Name mention detection (case-insensitive, word boundary, configurable bot name)
-  - [ ] @username / bot mention detection
-  - [ ] Question / response-expected heuristics (?, direct address, opinion requests)
-  - [ ] Random low-probability interjection (higher weight if special user is active)
-  - [ ] Media messages → almost always trigger (delegates to Phase 5)
-- [ ] Return structured `TriggerResult(reason, should_reply, confidence)`
+- [x] Create `bot/services/triggers.py`:
+  - [x] Name mention detection (case-insensitive, word boundary, configurable bot name)
+  - [x] @username / bot mention detection
+  - [x] Question / response-expected heuristics (?, direct address, opinion requests)
+  - [x] Random low-probability interjection (higher weight if special user is active)
+  - [x] Media messages → almost always trigger (delegates to Phase 5)
+- [x] Return structured `TriggerResult(reason, should_reply, confidence)`
 
 **Anti-spam**
 
-- [ ] Create `bot/services/cooldown.py` or embed in triggers:
-  - [ ] Per-chat cooldown (minimum seconds between bot replies)
-  - [ ] Per-user rate limit (optional)
-  - [ ] Configurable via env: `REPLY_COOLDOWN_SECONDS`, `RANDOM_REPLY_PROBABILITY`
-- [ ] Skip reply if cooldown active (log reason)
+- [x] Create `bot/services/cooldown.py` or embed in triggers:
+  - [x] Per-chat cooldown (minimum seconds between bot replies)
+  - [x] Per-user rate limit (optional)
+  - [x] Configurable via env: `REPLY_COOLDOWN_SECONDS`, `RANDOM_REPLY_PROBABILITY`
+- [x] Skip reply if cooldown active (log reason)
 
 **Chat routing**
 
-- [ ] Separate routers: private (owner commands) vs group (conversation)
-- [ ] Ignore or minimally handle private non-command messages from non-owners (define policy)
-- [ ] Store group messages via memory service on every relevant update
+- [x] Separate routers: private (owner commands) vs group (conversation)
+- [x] Ignore or minimally handle private non-command messages from non-owners (define policy)
+- [x] Store group messages via memory service on every relevant update
 
 **Response pipeline stub**
 
-- [ ] Build `bot/services/response.py` skeleton:
+- [x] Build `bot/services/response.py` skeleton:
   1. Evaluate trigger
   2. Load memory context
   3. Select prompt via relationship service
   4. *(Phase 4)* Call LLM
   5. Send reply + update memory/counters
-- [ ] For now, optional echo/debug mode: reply with trigger reason when `DEBUG_TRIGGERS=true`
+- [x] For now, optional echo/debug mode: reply with trigger reason when `DEBUG_TRIGGERS=true`
 
 #### Files / modules
 
@@ -312,12 +312,12 @@ Alice is a **Telegram group companion bot** powered by a **local LLM (Ollama)** 
 
 #### Definition of Done
 
-- [ ] Bot sends greeting when added to a new group
-- [ ] Bot replies when name-mentioned or @tagged
-- [ ] Bot does not reply to every message (cooldown enforced)
-- [ ] Trigger reasons are logged for debugging
-- [ ] Private owner commands still work independently of group logic
-- [ ] Response pipeline callable end-to-end (LLM step can be mocked)
+- [x] Bot sends greeting when added to a new group
+- [x] Bot replies when name-mentioned or @tagged
+- [x] Bot does not reply to every message (cooldown enforced)
+- [x] Trigger reasons are logged for debugging
+- [x] Private owner commands still work independently of group logic
+- [x] Response pipeline callable end-to-end (LLM step can be mocked)
 
 ---
 
@@ -670,10 +670,10 @@ Commands from [alice.md](alice.md) — all owner-only, private chat:
 |---------|-------|--------|
 | `/start` | Skeleton | ✅ Implemented |
 | `/id` | Skeleton | ✅ Implemented |
-| `/set_special <user_id>` | Phase 2 | ⬜ Planned |
-| `/stage` | Phase 2 | ⬜ Planned |
-| `/stage_up` / `/stage_down` | Phase 2 | ⬜ Planned |
-| `/set_name Name` | Phase 2 | ⬜ Planned |
+| `/set_special <user_id>` | Phase 2 | ✅ Implemented |
+| `/stage` | Phase 2 | ✅ Implemented |
+| `/stage_up` / `/stage_down` | Phase 2 | ✅ Implemented |
+| `/set_name Name` | Phase 2 | ✅ Implemented |
 | `/memory` | Phase 1 | ✅ Implemented |
 | `/clear_memory` | Phase 1 | ✅ Implemented |
 | `/stats` | Phase 6 | ⬜ Planned |
@@ -697,8 +697,8 @@ Commands from [alice.md](alice.md) — all owner-only, private chat:
 | — | Skeleton (pre-Phase 0) | `[x]` Complete |
 | 0 | Infrastructure & DX | `[x]` Complete |
 | 1 | Database & Memory | `[x]` Complete |
-| 2 | Stages & Prompts | `[ ]` Not started |
-| 3 | Group Logic & Triggers | `[ ]` Not started |
+| 2 | Stages & Prompts | `[x]` Complete |
+| 3 | Group Logic & Triggers | `[x]` Complete |
 | 4 | Ollama / LLM | `[ ]` Not started |
 | 5 | Media Understanding | `[ ]` Not started |
 | 6 | Polish & Owner UX | `[ ]` Not started |
@@ -707,7 +707,7 @@ Commands from [alice.md](alice.md) — all owner-only, private chat:
 ### Quick stats
 
 - **Total phases:** 8 (including skeleton)
-- **Phases complete:** 3 (skeleton + Phase 0 + Phase 1)
+- **Phases complete:** 5 (skeleton + Phases 0–3)
 - **Estimated core path:** Phases 0 → 6 (Phase 7 optional)
 
 ---

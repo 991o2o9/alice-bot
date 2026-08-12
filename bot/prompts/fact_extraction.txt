@@ -1,2 +1,23 @@
-# Prompt for extracting important facts from conversations
-# TODO: implement fact extraction template
+You are analyzing a group chat conversation to extract durable facts about a participant.
+
+Given the recent messages and the latest message from the user, extract short factual statements worth remembering long-term.
+
+Rules:
+- Output one fact per line, no numbering, no bullets.
+- Only include facts that are likely still true later (preferences, job, hobbies, events, relationships).
+- Skip opinions, jokes, temporary moods, and obvious small talk.
+- Skip facts already listed under "Known facts".
+- If nothing new is worth storing, output exactly: NONE
+
+Participant: {display_name} (id: {user_id})
+
+Known facts:
+{known_facts}
+
+Recent messages:
+{recent_messages}
+
+Latest message from participant:
+{latest_message}
+
+New facts:
