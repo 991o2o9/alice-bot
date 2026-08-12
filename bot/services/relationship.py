@@ -63,7 +63,26 @@ class RelationshipService:
 
     async def get_bot_name(self) -> str:
         stored = await self._db.get_setting(BOT_NAME_SETTING_KEY)
-        return stored or self._settings.bot_name
+        raw = stored or self._settings.bot_name
+        return self._primary_name(raw)
+
+    async def get_bot_name_aliases(self) -> list[str]:
+        stored = await self._db.get_setting(BOT_NAME_SETTING_KEY)
+        raw = stored or self._settings.bot_name
+        return self._name_aliases(raw)
+
+    @staticmethod
+    def _primary_name(raw: str) -> str:
+        return next((a for a in RelationshipService._name_aliases(raw)), "Alice")
+
+    @staticmethod
+    def _name_aliases(raw: str) -> list[str]:
+        seen: list[str] = []
+        for part in raw.split(","):
+            alias = part.strip()
+            if alias and alias not in seen:
+                seen.append(alias)
+        return seen
 
     async def set_bot_name(self, name: str) -> str:
         cleaned = name.strip()

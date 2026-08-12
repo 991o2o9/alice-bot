@@ -178,7 +178,8 @@ async def cmd_set_name(message: Message) -> None:
         current = await get_relationship().get_bot_name()
         await message.answer(
             f"Current bot name: <b>{current}</b>\n"
-            "Usage: <code>/set_name Anya</code>"
+            "Usage: <code>/set_name Alice</code> — comma-separate for aliases, "
+            "e.g. <code>Alice,Алиса</code>"
         )
         return
 

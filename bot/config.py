@@ -19,8 +19,9 @@ class Settings(BaseSettings):
     bot_token: str = Field(alias="BOT_TOKEN")
     owner_id: int = Field(default=0, alias="OWNER_ID")
 
-    # Bot identity
-    bot_name: str = Field(default="Anya", alias="BOT_NAME")
+    # Bot identity — comma-separated aliases allowed (e.g. "Alice,Алиса");
+    # the first one is the display name, all are used for trigger matching.
+    bot_name: str = Field(default="Alice,Алиса", alias="BOT_NAME")
 
     # Ollama
     ollama_base_url: str = Field(

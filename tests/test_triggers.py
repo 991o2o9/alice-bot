@@ -17,10 +17,22 @@ class TriggerTests(unittest.TestCase):
 
     def test_name_mention_triggers(self) -> None:
         result = evaluate_trigger(
-            self._message("Anya, what do you think?"),
-            bot_name="Anya",
+            self._message("Alice, what do you think?"),
+            bot_name="Alice,Алиса",
             bot_id=42,
-            bot_username="anyabot",
+            bot_username="alicebot",
+            special_user_id=None,
+            random_reply_probability=0.0,
+        )
+        self.assertTrue(result.should_reply)
+        self.assertEqual(result.reason, "name_mention")
+
+    def test_russian_name_mention_triggers(self) -> None:
+        result = evaluate_trigger(
+            self._message("Алиса, как у тебя дела?"),
+            bot_name="Alice,Алиса",
+            bot_id=42,
+            bot_username="alicebot",
             special_user_id=None,
             random_reply_probability=0.0,
         )
@@ -30,9 +42,9 @@ class TriggerTests(unittest.TestCase):
     def test_question_triggers(self) -> None:
         result = evaluate_trigger(
             self._message("Does anyone know a good cafe?"),
-            bot_name="Anya",
+            bot_name="Alice,Алиса",
             bot_id=42,
-            bot_username="anyabot",
+            bot_username="alicebot",
             special_user_id=None,
             random_reply_probability=0.0,
         )
@@ -42,13 +54,37 @@ class TriggerTests(unittest.TestCase):
     def test_no_trigger_on_plain_text(self) -> None:
         result = evaluate_trigger(
             self._message("ok cool"),
-            bot_name="Anya",
+            bot_name="Alice,Алиса",
             bot_id=42,
-            bot_username="anyabot",
+            bot_username="alicebot",
             special_user_id=None,
             random_reply_probability=0.0,
         )
         self.assertFalse(result.should_reply)
+
+    def test_fuzzy_name_typo_triggers(self) -> None:
+        result = evaluate_trigger(
+            self._message("Alise, где ты?"),
+            bot_name="Alice,Алиса",
+            bot_id=42,
+            bot_username="alicebot",
+            special_user_id=None,
+            random_reply_probability=0.0,
+        )
+        self.assertTrue(result.should_reply)
+        self.assertEqual(result.reason, "name_mention")
+
+    def test_russian_name_typo_triggers(self) -> None:
+        result = evaluate_trigger(
+            self._message("Алис, ты тут?"),
+            bot_name="Alice,Алиса",
+            bot_id=42,
+            bot_username="alicebot",
+            special_user_id=None,
+            random_reply_probability=0.0,
+        )
+        self.assertTrue(result.should_reply)
+        self.assertEqual(result.reason, "name_mention")
 
 
 if __name__ == "__main__":

@@ -113,7 +113,7 @@ class ResponseService:
             logger.debug("Chat %s is muted — skipping", message.chat.id)
             return TriggerResult(False, "muted", 0.0)
 
-        bot_name = await self._relationship.get_bot_name()
+        bot_name = ",".join(await self._relationship.get_bot_name_aliases())
         special_user_id = await self._relationship.get_special_user_id()
         is_chat_active = await self._is_chat_active(message.chat.id)
 
