@@ -1,0 +1,1 @@
+"""Alice Telegram bot package."""

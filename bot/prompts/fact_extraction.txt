@@ -1,0 +1,2 @@
+# Prompt for extracting important facts from conversations
+# TODO: implement fact extraction template
