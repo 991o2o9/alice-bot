@@ -40,7 +40,9 @@ async def handle_group_text(message: Message) -> None:
 
 @router.message(
     F.chat.type.in_({ChatType.GROUP, ChatType.SUPERGROUP}),
-    F.photo | F.video | F.animation | F.document,
+    F.document,
 )
-async def handle_group_media(message: Message) -> None:
+async def handle_group_document(message: Message) -> None:
+    # No vision support for arbitrary documents — trigger evaluation still
+    # applies, but there is no description to feed the LLM.
     await get_response().process_message(message, is_media=True)

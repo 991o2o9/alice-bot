@@ -48,6 +48,7 @@ class ResponseService:
         message: Message,
         *,
         is_media: bool = False,
+        media_description: str | None = None,
     ) -> TriggerResult | None:
         if message.from_user is None or self._bot_id is None:
             return None
@@ -106,8 +107,11 @@ class ResponseService:
             return trigger
 
         user_text = (message.text or message.caption or "").strip()
+        if is_media and media_description:
+            media_note = f"[shared media] {media_description}"
+            user_text = f"{user_text}\n{media_note}" if user_text else media_note
         if not user_text:
-            logger.debug("No text/caption to respond to in chat %s", message.chat.id)
+            logger.debug("No text/caption/media description to respond to in chat %s", message.chat.id)
             return trigger
 
         display_name = await self._memory.get_display_name(message.from_user.id)

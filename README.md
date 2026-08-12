@@ -7,7 +7,8 @@ See [alice.md](alice.md) for the full specification and [ROADMAP.md](ROADMAP.md)
 
 - Python 3.11+
 - Bot token from [@BotFather](https://t.me/BotFather)
-- (Phase 4+) [Ollama](https://ollama.com/) running locally
+- [Ollama](https://ollama.com/) running locally, with a chat model and a vision model pulled (e.g. `ollama pull qwen2.5:7b`, `ollama pull moondream`)
+- `ffmpeg` installed and on `PATH` (Phase 5+, for video frame extraction) — already included in the Docker image
 
 ## Quick Start (Local)
 
@@ -128,6 +129,8 @@ All settings are read from environment variables. See [.env.example](.env.exampl
 | `REPLY_COOLDOWN_SECONDS` | `30` | Min seconds between replies |
 | `RANDOM_REPLY_PROBABILITY` | `0.05` | Random interjection probability |
 | `DEBUG_TRIGGERS` | `false` | Reply with trigger debug info in groups |
+| `MAX_VIDEO_DURATION_SECONDS` | `60` | Videos longer than this are skipped |
+| `MAX_VIDEO_FRAMES` | `3` | Max key frames extracted per video for vision description |
 
 ## Project Structure
 
@@ -148,4 +151,4 @@ data/                 # SQLite database (created at runtime)
 
 ## What's Next
 
-Development follows [ROADMAP.md](ROADMAP.md). Phases 0–4 are complete. Next up: **Phase 5 — Media Understanding (Photos & Videos)**.
+Development follows [ROADMAP.md](ROADMAP.md). Phases 0–5 are complete. Next up: **Phase 6 — Polish & Owner Experience**.
