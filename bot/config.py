@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     random_reply_probability: float = Field(
         default=0.05, alias="RANDOM_REPLY_PROBABILITY"
     )
+    debug_triggers: bool = Field(default=False, alias="DEBUG_TRIGGERS")
 
     @field_validator("bot_token")
     @classmethod
@@ -101,6 +102,15 @@ class Settings(BaseSettings):
             raise ValueError("RANDOM_REPLY_PROBABILITY must be between 0.0 and 1.0")
         return value
 
+    @field_validator("debug_triggers", mode="before")
+    @classmethod
+    def parse_debug_triggers(cls, value: object) -> bool:
+        if isinstance(value, bool):
+            return value
+        if value in (None, ""):
+            return False
+        return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
     @field_validator("database_path", mode="before")
     @classmethod
     def resolve_database_path(cls, value: object) -> Path:
@@ -125,6 +135,7 @@ class Settings(BaseSettings):
             "short_term_memory_size": self.short_term_memory_size,
             "reply_cooldown_seconds": self.reply_cooldown_seconds,
             "random_reply_probability": self.random_reply_probability,
+            "debug_triggers": self.debug_triggers,
         }
 
 

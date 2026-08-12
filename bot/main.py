@@ -1,16 +1,22 @@
 import asyncio
 import logging
 
-from aiogram import Bot, Dispatcher
+from aiogram import Bot, Dispatcher, Router
 from aiogram.client.default import DefaultBotProperties
-from aiogram.enums import ParseMode
+from aiogram.enums import ChatType, ParseMode
+from aiogram.types import Message
 
 from bot.config import settings
 from bot.database.db import close_db, init_db
 from bot.handlers.commands import router as commands_router
+from bot.handlers.group import router as group_router
 from bot.logging_config import setup_logging
 from bot.middlewares.memory import MemoryMiddleware
+from bot.services.cooldown import init_cooldown
 from bot.services.memory import init_memory
+from bot.services.prompts import init_prompts
+from bot.services.relationship import init_relationship
+from bot.services.response import init_response
 
 logger = logging.getLogger(__name__)
 
@@ -18,10 +24,18 @@ logger = logging.getLogger(__name__)
 async def on_startup(bot: Bot) -> None:
     settings.ensure_data_dir()
     db = await init_db(settings.database_path)
-    init_memory(db, settings)
+    prompts = init_prompts()
+    memory = init_memory(db, settings)
+    relationship = init_relationship(db, settings, prompts)
+    cooldown = init_cooldown(settings.reply_cooldown_seconds)
+    response = init_response(settings, memory, relationship, cooldown)
 
     me = await bot.get_me()
+    await response.bind_bot_identity(me.id, me.username)
+
+    stored_name = await relationship.get_bot_name()
     logger.info("Bot authenticated as @%s (id=%s)", me.username, me.id)
+    logger.info("Bot display name for triggers: %s", stored_name)
     logger.info("Configuration: %s", settings.log_summary())
 
 
@@ -29,6 +43,31 @@ async def on_shutdown(bot: Bot) -> None:
     logger.info("Shutting down…")
     await close_db()
     await bot.session.close()
+
+
+def _register_private_fallback(dp: Dispatcher) -> None:
+    private_router = Router(name="private_fallback")
+
+    @private_router.message(
+        lambda m: m.chat.type == ChatType.PRIVATE,
+        lambda m: bool(m.text) and not m.text.startswith("/"),
+    )
+    async def ignore_private_non_commands(message: Message) -> None:
+        if (
+            settings.owner_id
+            and message.from_user
+            and message.from_user.id == settings.owner_id
+        ):
+            await message.answer(
+                "Owner chat is for commands only for now. "
+                "Group conversation support arrives in Phase 4."
+            )
+        logger.debug(
+            "Ignored private non-command message from user %s",
+            message.from_user.id if message.from_user else None,
+        )
+
+    dp.include_router(private_router)
 
 
 async def main() -> None:
@@ -41,6 +80,8 @@ async def main() -> None:
     dp = Dispatcher()
     dp.message.middleware(MemoryMiddleware())
     dp.include_router(commands_router)
+    dp.include_router(group_router)
+    _register_private_fallback(dp)
     dp.startup.register(on_startup)
     dp.shutdown.register(on_shutdown)
 

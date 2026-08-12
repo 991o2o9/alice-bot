@@ -329,6 +329,60 @@ class Database:
             last_interaction=_parse_dt(row["last_interaction"]),
         )
 
+    async def set_special_user(self, user_id: int | None) -> RelationshipState:
+        now = _iso(_utc_now())
+        await self.conn.execute(
+            """
+            UPDATE relationship_state
+            SET special_user_id = ?, interaction_count = 0, stage = 0,
+                last_interaction = ?
+            WHERE id = 1
+            """,
+            (user_id, now),
+        )
+        await self.conn.commit()
+        return await self.get_relationship_state()
+
+    async def set_stage(self, stage: int, reset_counter: bool = True) -> RelationshipState:
+        stage = max(0, min(4, stage))
+        if reset_counter:
+            await self.conn.execute(
+                """
+                UPDATE relationship_state
+                SET stage = ?, interaction_count = 0
+                WHERE id = 1
+                """,
+                (stage,),
+            )
+        else:
+            await self.conn.execute(
+                "UPDATE relationship_state SET stage = ? WHERE id = 1",
+                (stage,),
+            )
+        await self.conn.commit()
+        return await self.get_relationship_state()
+
+    async def increment_interaction(self) -> RelationshipState:
+        now = _iso(_utc_now())
+        await self.conn.execute(
+            """
+            UPDATE relationship_state
+            SET interaction_count = interaction_count + 1,
+                last_interaction = ?
+            WHERE id = 1
+            """,
+            (now,),
+        )
+        await self.conn.commit()
+        return await self.get_relationship_state()
+
+    async def set_notes(self, notes: str) -> None:
+        await self.conn.execute(
+            "UPDATE relationship_state SET notes = ? WHERE id = 1",
+            (notes,),
+        )
+        await self.conn.commit()
+
     # --- Bot settings ---
 
     async def get_setting(self, key: str) -> str | None:
